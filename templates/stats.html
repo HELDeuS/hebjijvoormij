@@ -22,7 +22,7 @@
 <section>
     <h2>Mijn kringen</h2>
     {% if my_circle_stats %}
-    <table>
+    <div class="table-scroll" role="region" aria-label="Tabel horizontaal schuiven" tabindex="0"><table>
         <thead>
             <tr><th>Kring</th><th>Leden</th><th>Gereedschap</th><th>Uitleningen</th></tr>
         </thead>
@@ -36,7 +36,7 @@
             </tr>
             {% endfor %}
         </tbody>
-    </table>
+    </table></div>
     {% else %}
     <p>Je bent nog geen lid van een kring.</p>
     {% endif %}
@@ -46,7 +46,7 @@
 <section>
     <h2>Totalen per kring (beheer)</h2>
     {% if all_circle_stats %}
-    <table>
+    <div class="table-scroll" role="region" aria-label="Tabel horizontaal schuiven" tabindex="0"><table>
         <thead>
             <tr><th>Kring</th><th>Leden</th><th>Gereedschap</th><th>Uitleningen</th></tr>
         </thead>
@@ -60,7 +60,7 @@
             </tr>
             {% endfor %}
         </tbody>
-    </table>
+    </table></div>
     {% else %}
     <p>Er zijn nog geen kringen.</p>
     {% endif %}

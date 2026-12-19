@@ -52,7 +52,7 @@
 <section>
     <h2>Combi-suggesties</h2>
     <p class="hint">Dit gereedschap combineert goed met wat je nu leent of hebt aangevraagd:</p>
-    <table>
+    <div class="table-scroll" role="region" aria-label="Tabel horizontaal schuiven" tabindex="0"><table>
         <thead>
             <tr><th>Bij dit gereedschap</th><th>Combi-gereedschap</th><th>Eigenaar</th><th>Actie</th></tr>
         </thead>
@@ -74,14 +74,14 @@
             </tr>
             {% endfor %}
         </tbody>
-    </table>
+    </table></div>
 </section>
 {% endif %}
 
 <section>
     <h2>Mijn gereedschap (van {{ friend.name }})</h2>
     {% if friend_tools %}
-    <table>
+    <div class="table-scroll" role="region" aria-label="Tabel horizontaal schuiven" tabindex="0"><table>
         <thead>
             <tr><th>Naam</th><th>Status</th><th>Lener</th><th>Actie</th></tr>
         </thead>
@@ -125,7 +125,7 @@
             </tr>
             {% endfor %}
         </tbody>
-    </table>
+    </table></div>
     {% else %}
     <p>{{ friend.name }} heeft nog geen gereedschap geregistreerd.</p>
     {% endif %}
@@ -155,7 +155,7 @@
         <noscript><button type="submit">Filteren</button></noscript>
     </form>
     {% if loans_list %}
-    <table>
+    <div class="table-scroll" role="region" aria-label="Tabel horizontaal schuiven" tabindex="0"><table>
         <thead>
             <tr>
                 <th><a href="{{ url_for('loans', status=status_filter, circle_filter=circle_filter or '', sort='tool', dir='asc' if sort == 'tool' and direction == 'desc' else 'desc') }}">Gereedschap {{ '▲' if sort == 'tool' and direction == 'asc' else ('▼' if sort == 'tool' else '') }}</a></th>
@@ -182,7 +182,7 @@
             </tr>
             {% endfor %}
         </tbody>
-    </table>
+    </table></div>
     {% include "_pagination.html" %}
     {% else %}
     <p>Geen uitleningen gevonden die aan de filters voldoen.</p>

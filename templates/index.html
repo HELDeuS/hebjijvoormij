@@ -4,7 +4,7 @@
 <section>
     <h2>Openstaande uitleningen en verzoeken</h2>
     {% if overview %}
-    <table>
+    <div class="table-scroll" role="region" aria-label="Tabel horizontaal schuiven" tabindex="0"><table>
         <thead>
             <tr><th>Gereedschap</th><th>Eigenaar</th><th>Lener</th><th>Status</th></tr>
         </thead>
@@ -18,7 +18,7 @@
             </tr>
             {% endfor %}
         </tbody>
-    </table>
+    </table></div>
     {% else %}
     <p>Er zijn momenteel geen openstaande uitleningen. 🎉</p>
     {% endif %}
@@ -27,7 +27,7 @@
 <section>
     <h2>Per vriend</h2>
     {% if stats %}
-    <table>
+    <div class="table-scroll" role="region" aria-label="Tabel horizontaal schuiven" tabindex="0"><table>
         <thead>
             <tr><th>Vriend</th><th>Gereedschappen</th><th>Uitgeleend</th><th>Openstaande verzoeken</th></tr>
         </thead>
@@ -41,7 +41,7 @@
             </tr>
             {% endfor %}
         </tbody>
-    </table>
+    </table></div>
     {% else %}
     <p>Nog geen vrienden geregistreerd. <a href="{{ url_for('friends') }}">Voeg vrienden toe</a>.</p>
     {% endif %}

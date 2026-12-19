@@ -22,7 +22,7 @@
 {% if friend and friend.is_admin and pending %}
 <section>
     <h2>Accounts ter goedkeuring</h2>
-    <table>
+    <div class="table-scroll" role="region" aria-label="Tabel horizontaal schuiven" tabindex="0"><table>
         <thead>
             <tr><th>Naam</th><th>E-mail</th><th>Actie</th></tr>
         </thead>
@@ -45,7 +45,7 @@
             </tr>
             {% endfor %}
         </tbody>
-    </table>
+    </table></div>
 </section>
 {% endif %}
 
@@ -69,7 +69,7 @@
 <section>
     <h2>Geregistreerde vrienden</h2>
     {% if friends_list %}
-    <table>
+    <div class="table-scroll" role="region" aria-label="Tabel horizontaal schuiven" tabindex="0"><table>
         <thead>
             <tr><th>Naam</th><th>E-mail</th><th>Telefoon</th><th>Status</th><th>Acties</th></tr>
         </thead>
@@ -134,7 +134,7 @@
             </tr>
             {% endfor %}
         </tbody>
-    </table>
+    </table></div>
     {% else %}
     <p>Nog geen vrienden geregistreerd.</p>
     {% endif %}

@@ -14,7 +14,7 @@
                 {% endfor %}
             </select>
         </label>
-        <label>Bericht <textarea name="body" rows="3" required style="min-width: 300px;"></textarea></label>
+        <label>Bericht <textarea name="body" rows="3" required></textarea></label>
         <button type="submit">Versturen</button>
     </form>
     {% else %}
@@ -25,7 +25,7 @@
 <section>
     <h2>Ontvangen</h2>
     {% if inbox %}
-    <table>
+    <div class="table-scroll" role="region" aria-label="Tabel horizontaal schuiven" tabindex="0"><table>
         <thead>
             <tr><th>Van</th><th>Bericht</th><th>Datum</th><th></th></tr>
         </thead>
@@ -46,7 +46,7 @@
             </tr>
             {% endfor %}
         </tbody>
-    </table>
+    </table></div>
     {% else %}
     <p>Nog geen berichten ontvangen.</p>
     {% endif %}
@@ -55,7 +55,7 @@
 <section>
     <h2>Verzonden</h2>
     {% if sent %}
-    <table>
+    <div class="table-scroll" role="region" aria-label="Tabel horizontaal schuiven" tabindex="0"><table>
         <thead>
             <tr><th>Aan</th><th>Bericht</th><th>Datum</th></tr>
         </thead>
@@ -68,7 +68,7 @@
             </tr>
             {% endfor %}
         </tbody>
-    </table>
+    </table></div>
     {% else %}
     <p>Nog geen berichten verstuurd.</p>
     {% endif %}

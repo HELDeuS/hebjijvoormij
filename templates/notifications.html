@@ -8,7 +8,7 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit">Alles als gelezen markeren</button>
     </form>
-    <table>
+    <div class="table-scroll" role="region" aria-label="Tabel horizontaal schuiven" tabindex="0"><table>
         <thead>
             <tr><th>Datum</th><th>Type</th><th>Bericht</th><th></th></tr>
         </thead>
@@ -32,7 +32,7 @@
             </tr>
             {% endfor %}
         </tbody>
-    </table>
+    </table></div>
     {% else %}
     <p>Geen meldingen.</p>
     {% endif %}

@@ -30,7 +30,7 @@
     <h2>Mijn uitleningen</h2>
     <p><a href="{{ url_for('loans') }}" class="button-link">Uitlening aanvragen of beheren</a></p>
     {% if my_loans %}
-    <table>
+    <div class="table-scroll" role="region" aria-label="Tabel horizontaal schuiven" tabindex="0"><table>
         <thead>
             <tr><th>Gereedschap</th><th>Van</th><th>Aan</th><th>Status</th><th>Uitgeleend op</th><th>Terug op</th></tr>
         </thead>
@@ -46,7 +46,7 @@
             </tr>
             {% endfor %}
         </tbody>
-    </table>
+    </table></div>
     {% else %}
     <p>Nog geen uitleningen.</p>
     {% endif %}
