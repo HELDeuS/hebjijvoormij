@@ -284,6 +284,20 @@ html.dark .tool-detail-image { background: #262d31; }
 
 .filter-form { margin-bottom: 1rem; }
 
+.tool-toolbar { margin: 1rem 0; }
+.tool-filter-form { align-items: flex-end; }
+.tool-filter-form label:first-child { flex: 1 1 280px; }
+.tool-filter-form input[type="search"] { width: 100%; }
+.tool-toolbar-bottom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    margin-top: .75rem;
+}
+.tool-result-count { color: var(--muted); font-size: .85rem; }
+
 .profile-link { color: #fff; text-decoration: none; font-weight: 600; }
 .profile-link:hover { text-decoration: underline; }
 

@@ -2,12 +2,12 @@
         <thead>
             <tr>
                 <th></th>
-                <th><a href="{{ url_for('tools', view='list', sort='name', dir='desc' if sort == 'name' and direction == 'asc' else 'asc') }}">Soort {{ '▲' if sort == 'name' and direction == 'asc' else ('▼' if sort == 'name' else '') }}</a></th>
-                <th><a href="{{ url_for('tools', view='list', sort='brand', dir='desc' if sort == 'brand' and direction == 'asc' else 'asc') }}">Merk {{ '▲' if sort == 'brand' and direction == 'asc' else ('▼' if sort == 'brand' else '') }}</a></th>
+                <th><a href="{{ list_base }}&sort=name&dir={{ 'desc' if sort == 'name' and direction == 'asc' else 'asc' }}">Soort {{ '▲' if sort == 'name' and direction == 'asc' else ('▼' if sort == 'name' else '') }}</a></th>
+                <th><a href="{{ list_base }}&sort=brand&dir={{ 'desc' if sort == 'brand' and direction == 'asc' else 'asc' }}">Merk {{ '▲' if sort == 'brand' and direction == 'asc' else ('▼' if sort == 'brand' else '') }}</a></th>
                 <th>Type</th>
-                <th><a href="{{ url_for('tools', view='list', sort='category', dir='desc' if sort == 'category' and direction == 'asc' else 'asc') }}">Categorie {{ '▲' if sort == 'category' and direction == 'asc' else ('▼' if sort == 'category' else '') }}</a></th>
-                <th><a href="{{ url_for('tools', view='list', sort='owner', dir='desc' if sort == 'owner' and direction == 'asc' else 'asc') }}">Eigenaar {{ '▲' if sort == 'owner' and direction == 'asc' else ('▼' if sort == 'owner' else '') }}</a></th>
-                <th><a href="{{ url_for('tools', view='list', sort='status', dir='desc' if sort == 'status' and direction == 'asc' else 'asc') }}">Status {{ '▲' if sort == 'status' and direction == 'asc' else ('▼' if sort == 'status' else '') }}</a></th>
+                <th><a href="{{ list_base }}&sort=category&dir={{ 'desc' if sort == 'category' and direction == 'asc' else 'asc' }}">Categorie {{ '▲' if sort == 'category' and direction == 'asc' else ('▼' if sort == 'category' else '') }}</a></th>
+                <th><a href="{{ list_base }}&sort=owner&dir={{ 'desc' if sort == 'owner' and direction == 'asc' else 'asc' }}">Eigenaar {{ '▲' if sort == 'owner' and direction == 'asc' else ('▼' if sort == 'owner' else '') }}</a></th>
+                <th><a href="{{ list_base }}&sort=status&dir={{ 'desc' if sort == 'status' and direction == 'asc' else 'asc' }}">Status {{ '▲' if sort == 'status' and direction == 'asc' else ('▼' if sort == 'status' else '') }}</a></th>
                 <th></th>
             </tr>
         </thead>
@@ -29,7 +29,7 @@
                 <td>{{ tool.category or "-" }}</td>
                 <td>{{ tool.owner_name }}</td>
                 <td>
-                    {% if tool.active_loan_id %}
+                    {% if tool.active_loan_id or tool.loan_id %}
                     <span class="status {{ tool.loan_status }}">{{ STATUS_LABELS[tool.loan_status] }}</span>
                     {% else %}
                     <span class="status beschikbaar">Beschikbaar</span>

@@ -1,0 +1,27 @@
+<div class="tool-toolbar">
+    <form method="get" action="{{ list_action }}" class="tool-filter-form">
+        {% for name, value in toolbar_hidden.items() %}
+        <input type="hidden" name="{{ name }}" value="{{ value }}">
+        {% endfor %}
+        <label>Zoeken
+            <input type="search" name="q" value="{{ search or '' }}" placeholder="naam, merk, type of omschrijving">
+        </label>
+        <label>Categorie
+            <select name="category" onchange="this.form.submit()">
+                <option value="">Alle</option>
+                {% for category in categories %}
+                <option value="{{ category }}" {% if category_filter == category %}selected{% endif %}>{{ category }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <button type="submit">Zoeken</button>
+        <a href="{{ clear_url }}" class="hint">Wissen</a>
+    </form>
+    <div class="tool-toolbar-bottom">
+        <div class="view-toggle" aria-label="Gereedschapsweergave">
+            <a href="{{ cards_url }}" class="toggle {{ 'active' if view == 'cards' else '' }}" {% if view == 'cards' %}aria-current="page"{% endif %}>Kaarten</a>
+            <a href="{{ list_url }}" class="toggle {{ 'active' if view == 'list' else '' }}" {% if view == 'list' %}aria-current="page"{% endif %}>Lijst</a>
+        </div>
+        <span class="tool-result-count">{{ result_count }} {{ 'resultaat' if result_count == 1 else 'resultaten' }}</span>
+    </div>
+</div>

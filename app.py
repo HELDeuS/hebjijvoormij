@@ -910,6 +910,98 @@ def message_read(message_id):
     return redirect(url_for("conversation_view", conversation_id=conversation_id))
 
 
+def _tools_page_context(tools_list, endpoint, route_params=None, query_params=None):
+    route_params = dict(route_params or {})
+    query_params = dict(query_params or {})
+    search = request.args.get("q", "").strip().lower()
+    category_filter = request.args.get("category", "").strip()
+    filtered_tools = [
+        tool
+        for tool in tools_list
+        if not search
+        or search in (tool["name"] or "").lower()
+        or search in (tool["brand"] or "").lower()
+        or search in (tool["model"] or "").lower()
+        or search in (tool["description"] or "").lower()
+    ]
+    if category_filter:
+        filtered_tools = [
+            tool for tool in filtered_tools if tool["category"] == category_filter
+        ]
+
+    view = request.args.get("view") or session.get("tools_view", "cards")
+    if view not in ("cards", "list"):
+        view = "cards"
+    session["tools_view"] = view
+    sort = request.args.get("sort", "name")
+    direction = request.args.get("dir", "asc")
+    if direction not in ("asc", "desc"):
+        direction = "asc"
+    sort_keys = {
+        "name": lambda tool: (tool["name"] or "").lower(),
+        "category": lambda tool: (tool["category"] or "").lower(),
+        "brand": lambda tool: (tool["brand"] or "").lower(),
+        "owner": lambda tool: (tool["owner_name"] or "").lower(),
+        "status": lambda tool: tool["loan_status"] or "beschikbaar",
+    }
+    if sort not in sort_keys:
+        sort = "name"
+    filtered_tools = sorted(
+        filtered_tools,
+        key=sort_keys[sort],
+        reverse=direction == "desc",
+    )
+
+    per_page = 50
+    result_count = len(filtered_tools)
+    total_pages = max(1, -(-result_count // per_page))
+    page = request.args.get("page", 1, type=int) or 1
+    page = min(max(1, page), total_pages)
+    paged_tools = filtered_tools[(page - 1) * per_page : page * per_page]
+
+    def make_url(view_value, with_page=False, with_sort=True):
+        params = {
+            **route_params,
+            **query_params,
+            "q": search,
+            "category": category_filter,
+            "view": view_value,
+        }
+        if with_sort:
+            params.update(sort=sort, dir=direction)
+        if with_page:
+            params["page"] = page
+        return url_for(endpoint, **params)
+
+    return {
+        "tools_list": paged_tools,
+        "all_tools": filtered_tools,
+        "view": view,
+        "sort": sort,
+        "direction": direction,
+        "search": search,
+        "category_filter": category_filter,
+        "result_count": result_count,
+        "page": page,
+        "total_pages": total_pages,
+        "list_action": url_for(endpoint, **route_params),
+        "list_base": make_url("list", with_sort=False),
+        "page_base": make_url(view),
+        "cards_url": make_url("cards", with_page=True),
+        "list_url": make_url("list", with_page=True),
+        "clear_url": url_for(
+            endpoint,
+            **{**route_params, **query_params, "view": view},
+        ),
+        "toolbar_hidden": {
+            **query_params,
+            "view": view,
+            "sort": sort,
+            "dir": direction,
+        },
+    }
+
+
 @app.route("/circles/<int:circle_id>/tools")
 @login_required
 def circle_tools(circle_id):
@@ -922,72 +1014,19 @@ def circle_tools(circle_id):
     if not (me["is_admin"] or me["id"] in member_ids):
         flash("Je bent geen lid van deze kring.", "error")
         return redirect(url_for("circles"))
-    tools_list = [t for t in get_tools() if t["owner_id"] in member_ids]
-    search = request.args.get("q", "").strip().lower()
-    category_filter = request.args.get("category", "").strip()
-    if search:
-        tools_list = [
-            t
-            for t in tools_list
-            if search in (t["name"] or "").lower()
-            or search in (t["brand"] or "").lower()
-            or search in (t["model"] or "").lower()
-            or search in (t["description"] or "").lower()
-        ]
-    if category_filter:
-        tools_list = [t for t in tools_list if t["category"] == category_filter]
-    view = request.args.get("view") or session.get("circle_tools_view", "cards")
-    if view not in ("cards", "list"):
-        view = "cards"
-    session["circle_tools_view"] = view
-    sort = request.args.get("sort", "name")
-    direction = request.args.get("dir", "asc")
-    if direction not in ("asc", "desc"):
-        direction = "asc"
-    sort_keys = {
-        "name": lambda t: (t["name"] or "").lower(),
-        "category": lambda t: (t["category"] or "").lower(),
-        "brand": lambda t: (t["brand"] or "").lower(),
-        "owner": lambda t: (t["owner_name"] or "").lower(),
-        "status": lambda t: t["loan_status"] or "beschikbaar",
-    }
-    if sort in sort_keys:
-        tools_list = sorted(tools_list, key=sort_keys[sort], reverse=direction == "desc")
-    page = request.args.get("page", 1, type=int) or 1
-    per_page = 50
-    total_pages = max(1, -(-len(tools_list) // per_page))
-    page = min(max(1, page), total_pages)
-    paged_tools = tools_list[(page - 1) * per_page : page * per_page]
+    all_tools = get_tools()
+    tools_list = [t for t in all_tools if t["owner_id"] in member_ids]
+    context = _tools_page_context(
+        tools_list,
+        "circle_tools",
+        route_params={"circle_id": circle_id},
+    )
     return render_template(
         "circle_tools.html",
         circle=circle,
-        tools_list=paged_tools,
-        links=get_linked_tools_map([t["id"] for t in tools_list]),
-        view=view,
-        sort=sort,
-        direction=direction,
-        search=search,
-        category_filter=category_filter,
-        categories=sorted({t["category"] for t in get_tools() if t["category"]}),
-        list_base=url_for(
-            "circle_tools",
-            circle_id=circle_id,
-            view="list",
-            q=search,
-            category=category_filter,
-        ),
-        list_action=url_for("circle_tools", circle_id=circle_id),
-        page=page,
-        total_pages=total_pages,
-        page_base=url_for(
-            "circle_tools",
-            circle_id=circle_id,
-            view=view,
-            q=search,
-            category=category_filter,
-            sort=sort,
-            dir=direction,
-        ),
+        links=get_linked_tools_map([t["id"] for t in context["all_tools"]]),
+        categories=sorted({t["category"] for t in all_tools if t["category"]}),
+        **context,
     )
 
 
@@ -1207,65 +1246,13 @@ def tools():
         return redirect(url_for("tools"))
     me = g.friend
     tools_list = get_tools() if me["is_admin"] else get_visible_tools(me["id"])
-    search = request.args.get("q", "").strip().lower()
-    category_filter = request.args.get("category", "").strip()
-    if search:
-        tools_list = [
-            t
-            for t in tools_list
-            if search in (t["name"] or "").lower()
-            or search in (t["brand"] or "").lower()
-            or search in (t["model"] or "").lower()
-            or search in (t["description"] or "").lower()
-        ]
-    if category_filter:
-        tools_list = [t for t in tools_list if t["category"] == category_filter]
-    view = request.args.get("view") or session.get("tools_view", "cards")
-    if view not in ("cards", "list"):
-        view = "cards"
-    session["tools_view"] = view
-    sort = request.args.get("sort", "name")
-    direction = request.args.get("dir", "asc")
-    if direction not in ("asc", "desc"):
-        direction = "asc"
-    sort_keys = {
-        "name": lambda t: (t["name"] or "").lower(),
-        "category": lambda t: (t["category"] or "").lower(),
-        "brand": lambda t: (t["brand"] or "").lower(),
-        "owner": lambda t: (t["owner_name"] or "").lower(),
-        "status": lambda t: t["loan_status"] or "beschikbaar",
-    }
-    if sort in sort_keys:
-        tools_list = sorted(tools_list, key=sort_keys[sort], reverse=direction == "desc")
-    page = request.args.get("page", 1, type=int) or 1
-    per_page = 50
-    total_pages = max(1, -(-len(tools_list) // per_page))
-    page = min(max(1, page), total_pages)
-    paged_tools = tools_list[(page - 1) * per_page : page * per_page]
+    context = _tools_page_context(tools_list, "tools")
     return render_template(
         "tools.html",
-        tools_list=paged_tools,
-        all_tools=tools_list,
-        links=get_linked_tools_map([t["id"] for t in tools_list]),
-        view=view,
-        sort=sort,
-        direction=direction,
+        links=get_linked_tools_map([t["id"] for t in context["all_tools"]]),
         categories=get_distinct_values("category"),
         brands=get_distinct_values("brand"),
-        search=search,
-        category_filter=category_filter,
-        list_base=url_for("tools", view="list", q=search, category=category_filter),
-        list_action=url_for("tools"),
-        page=page,
-        total_pages=total_pages,
-        page_base=url_for(
-            "tools",
-            view=view,
-            q=search,
-            category=category_filter,
-            sort=sort,
-            dir=direction,
-        ),
+        **context,
     )
 
 
@@ -1278,14 +1265,19 @@ def _can_manage(tool):
 @login_required
 def profile():
     me = g.friend
-    tools_list = get_friend_tools(me["id"])
+    tools_list = [
+        dict(tool, owner_name=me["name"])
+        for tool in get_friend_tools(me["id"])
+    ]
     my_loans = get_scoped_loans(me["id"], [] if not me["is_admin"] else None)
+    context = _tools_page_context(tools_list, "profile")
     return render_template(
         "profile.html",
         account=me,
-        tools_list=tools_list,
-        links=get_linked_tools_map([t["id"] for t in tools_list]),
         my_loans=my_loans,
+        links=get_linked_tools_map([t["id"] for t in context["all_tools"]]),
+        categories=get_distinct_values("category"),
+        **context,
     )
 
 

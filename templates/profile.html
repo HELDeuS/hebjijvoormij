@@ -19,10 +19,16 @@
 
 <section>
     <h2>Mijn gereedschap</h2>
+    {% include "_tool_toolbar.html" %}
     {% if tools_list %}
-    {% include "_tool_grid.html" %}
+    {% if view == 'list' %}
+    {% include "_tool_list.html" %}
     {% else %}
-    <p>Je hebt nog geen gereedschap geregistreerd. Dat kan op de <a href="{{ url_for('tools') }}">Gereedschap</a>-pagina.</p>
+    {% include "_tool_grid.html" %}
+    {% endif %}
+    {% include "_pagination.html" %}
+    {% else %}
+    <p>{% if not search and not category_filter %}Je hebt nog geen gereedschap geregistreerd. Dat kan op de <a href="{{ url_for('tools') }}">Gereedschap</a>-pagina.{% else %}Geen gereedschap gevonden voor deze zoekopdracht.{% endif %}</p>
     {% endif %}
 </section>
 
