@@ -988,9 +988,9 @@ def tools():
         category = request.form.get("category", "").strip()
         brand = request.form.get("brand", "").strip()
         model = request.form.get("model", "").strip()
-        if not owner_id or not name or not brand or not model:
+        if not owner_id or not name:
             flash(
-                "Eigenaar, soort, merk en type zijn verplicht.",
+                "Eigenaar en soort gereedschap zijn verplicht.",
                 "error",
             )
             return redirect(url_for("tools"))
@@ -1168,9 +1168,9 @@ def tool_edit(tool_id):
         category = request.form.get("category", "").strip()
         brand = request.form.get("brand", "").strip()
         model = request.form.get("model", "").strip()
-        if not owner_id or not name or not brand or not model:
+        if not owner_id or not name:
             flash(
-                "Eigenaar, soort, merk en type zijn verplicht.",
+                "Eigenaar en soort gereedschap zijn verplicht.",
                 "error",
             )
         else:

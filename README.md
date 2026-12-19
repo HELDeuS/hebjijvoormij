@@ -29,9 +29,9 @@ meldingen en berichten.
   standaard voor nieuwe gebruikers in.
 
 ### Gereedschapscatalogus
-- Registratie verplicht met soort, merk en type, plus optioneel
-  omschrijving en categorie (vrij te typen of kiezen uit eerder
-  gebruikte waardes).
+- Registratie verplicht met soort; merk, type, omschrijving en
+  categorie zijn optioneel (categorie vrij te typen of kiezen uit
+  eerder gebruikte waardes).
 - **Kaart- en lijstweergave**, sorteerbaar (Soort, Merk, Categorie,
   Eigenaar, Status), doorzoekbaar (naam, merk, type, omschrijving)
   en filterbaar op categorie; de lijst toont thumbnails. De
