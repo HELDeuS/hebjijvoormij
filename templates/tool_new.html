@@ -39,7 +39,7 @@
             </label>
             <div class="form-full image-suggestion-search">
                 <button type="submit" name="action" value="suggest" class="secondary-button" formnovalidate>Plaatje suggereren</button>
-                <p class="hint">Vul merk en type in en zoek eenmalig via Openverse naar een afbeelding met CC0- of publiek-domeinlicentie.</p>
+                <p class="hint">Vul merk en type in. We zoeken eerst via Openverse naar CC0 of publiek domein en daarna, met een geconfigureerde Tavily-sleutel, op het algemene web.</p>
             </div>
         </div>
 
@@ -62,7 +62,7 @@
                 </label>
                 <input type="hidden" name="suggested_image_url" value="{{ suggestion.image_url }}">
                 <input type="hidden" name="suggested_query" value="{{ suggestion.query }}">
-                <p class="hint">Controleer of de afbeelding bij jouw gereedschap past. Openverse vermeldt de licentie, maar controleert de licentiestatus niet.</p>
+                <p class="hint">Controleer of de afbeelding bij jouw gereedschap past. {{ suggestion.license_note }}</p>
             </div>
         </div>
         {% endif %}

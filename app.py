@@ -94,6 +94,8 @@ from images import (
     download_image,
     image_search_query,
     suggest_image,
+    suggest_tavily_image,
+    tavily_image_search_configured,
     upload_image,
 )
 from mail import send_email_async
@@ -1292,14 +1294,26 @@ def tool_new():
             if not brand or not model:
                 flash("Vul eerst merk en type in voor een plaatjesvoorstel.", "error")
             else:
-                suggestion = suggest_image(image_search_query(name, brand, model))
+                query = image_search_query(name, brand, model)
+                suggestion = suggest_image(query)
                 if suggestion is None:
-                    flash(
-                        "Geen bruikbaar plaatje gevonden. De beeldservice is "
-                        "misschien tijdelijk niet beschikbaar; registreren zonder "
-                        "plaatje kan wel.",
-                        "warning",
-                    )
+                    suggestion = suggest_tavily_image(query)
+                if suggestion is None:
+                    if tavily_image_search_configured():
+                        flash(
+                            "Openverse en Tavily leverden geen bruikbaar plaatje. "
+                            "Controleer de zoektermen of voeg later zelf een "
+                            "afbeeldings-URL of upload toe.",
+                            "warning",
+                        )
+                    else:
+                        flash(
+                            "Openverse leverde geen bruikbaar plaatje. Algemene "
+                            "webresultaten vereisen een Tavily API-sleutel; je "
+                            "kunt later zelf een afbeeldings-URL of upload "
+                            "toevoegen.",
+                            "warning",
+                        )
             return render_form(suggestion)
 
         owner = get_friend(owner_id) if owner_id else None

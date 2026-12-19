@@ -11,7 +11,9 @@ IMAGES_DIR = os.path.join(os.path.dirname(__file__), "static", "tool_images")
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 DOWNLOAD_TIMEOUT = 15
 IMAGE_SEARCH_TIMEOUT = 10
+TAVILY_TIMEOUT = 20
 OPENVERSE_IMAGES_URL = "https://api.openverse.org/v1/images/"
+TAVILY_SEARCH_URL = "https://api.tavily.com/search"
 
 
 def _log(message):
@@ -97,10 +99,22 @@ def suggest_image(query):
         )
         response.raise_for_status()
         results = response.json().get("results", [])
-    except (requests.RequestException, ValueError, AttributeError) as exc:
-        _log(f"plaatjes: suggestie zoeken faalde ({type(exc).__name__})")
+    except requests.RequestException as exc:
+        status = (
+            exc.response.status_code
+            if exc.response is not None
+            else type(exc).__name__
+        )
+        _log(f"plaatjes: Openverse zoeken faalde ({status})")
+        return None
+    except (ValueError, AttributeError) as exc:
+        _log(f"plaatjes: Openverse response ongeldig ({type(exc).__name__})")
         return None
     if not isinstance(results, list):
+        _log("plaatjes: Openverse gaf een ongeldige resultatenlijst")
+        return None
+    if not results:
+        _log("plaatjes: Openverse gaf 0 resultaten")
         return None
 
     for result in results:
@@ -130,7 +144,111 @@ def suggest_image(query):
             "license_version": _clean_text(result.get("license_version"), 20),
             "source": source,
             "source_url": _safe_public_url(result.get("foreign_landing_url")),
+            "license_note": (
+                "Openverse vermeldt de licentie, maar controleert de "
+                "licentiestatus niet."
+            ),
         }
+    _log("plaatjes: Openverse resultaten onbruikbaar na licentie-/URL-controle")
+    return None
+
+
+def tavily_image_search_configured():
+    return bool(os.environ.get("TAVILY_API_KEY", "").strip())
+
+
+def suggest_tavily_image(query):
+    query = _clean_text(query, 400)
+    api_key = os.environ.get("TAVILY_API_KEY", "").strip()
+    if not query:
+        return None
+    if not api_key:
+        _log("plaatjes: Tavily fallback overgeslagen (API-sleutel ontbreekt)")
+        return None
+    payload = {
+        "query": query,
+        "search_depth": "basic",
+        "max_results": 5,
+        "include_answer": False,
+        "include_raw_content": False,
+        "include_images": True,
+        "include_image_descriptions": True,
+        "safe_search": True,
+    }
+    try:
+        response = requests.post(
+            TAVILY_SEARCH_URL,
+            json=payload,
+            headers={
+                "Accept": "application/json",
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            timeout=TAVILY_TIMEOUT,
+            allow_redirects=False,
+        )
+        response.raise_for_status()
+        results = response.json().get("results", [])
+    except requests.RequestException as exc:
+        status = (
+            exc.response.status_code
+            if exc.response is not None
+            else type(exc).__name__
+        )
+        _log(f"plaatjes: Tavily zoeken faalde ({status})")
+        return None
+    except (ValueError, AttributeError) as exc:
+        _log(f"plaatjes: Tavily response ongeldig ({type(exc).__name__})")
+        return None
+    if not isinstance(results, list):
+        _log("plaatjes: Tavily gaf een ongeldige resultatenlijst")
+        return None
+    if not results:
+        _log("plaatjes: Tavily gaf 0 resultaten")
+        return None
+
+    for result in results:
+        if not isinstance(result, dict):
+            continue
+        source_url = _safe_public_url(result.get("url"))
+        images = result.get("images") or []
+        if not source_url or not isinstance(images, list):
+            continue
+        source = urlparse(source_url).hostname or "Web"
+        for image in images:
+            if isinstance(image, str):
+                image_url = image
+                description = ""
+            elif isinstance(image, dict):
+                image_url = image.get("url")
+                description = image.get("description")
+            else:
+                continue
+            image_url = _safe_public_url(image_url)
+            preview_url = _safe_public_url(image_url, https_only=True)
+            if not image_url or not preview_url:
+                continue
+            title = _clean_text(description, 300)
+            if not title:
+                title = _clean_text(result.get("title"), 300)
+            return {
+                "query": query,
+                "image_url": image_url,
+                "preview_url": preview_url,
+                "title": title or f"Afbeelding via {source}",
+                "creator": "",
+                "license": "Rechten onbekend",
+                "license_version": "",
+                "source": source,
+                "source_url": source_url,
+                "license_note": (
+                    "Externe webafbeelding via Tavily; licentie en "
+                    "gebruiksrechten zijn niet geverifieerd. Controleer de bron "
+                    "en de voorwaarden van de uitgever voordat je het plaatje "
+                    "gebruikt."
+                ),
+            }
+    _log("plaatjes: Tavily resultaten onbruikbaar na URL-controle")
     return None
 
 

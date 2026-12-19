@@ -48,13 +48,17 @@ meldingen en berichten.
   directe afbeeldings-URL; de app downloadt en bewaart de
   afbeelding op de server (met validatie op type en afmetingen).
 - **Plaatjesuggestie**: vul bij registratie merk en type in en kies
-  **Plaatje suggereren**. Openverse zoekt eenmalig naar CC0- of
-  publiek-domeinresultaten; de gebruiker controleert voorbeeld, bron en
-  licentie en accepteert het voorstel expliciet. Bij registratie wordt
-  de afbeelding met dezelfde validatie en SSRF-bescherming als een
-  handmatige URL lokaal opgeslagen. Een onbereikbare beeldservice of
-  mislukte download blokkeert de registratie niet. De anonieme API is
-  onderhevig aan de rate limits van Openverse.
+  **Plaatje suggereren**. Eerst zoekt Openverse naar CC0- of
+  publiek-domeinresultaten. Als dat niets oplevert en `TAVILY_API_KEY` is
+  ingesteld, volgt één `basic` Tavily-search met maximaal vijf
+  webresultaten. Webresultaten krijgen het label **Rechten onbekend**; de
+  gebruiker controleert voorbeeld, bron en gebruiksrechten en accepteert
+  het voorstel expliciet. Tavily staat langdurige opslag van API-output
+  toe, maar de rechten en voorwaarden van de uitgever blijven gelden. Bij
+  registratie wordt de afbeelding met dezelfde validatie en SSRF-bescherming
+  als een handmatige URL lokaal opgeslagen. Een onbereikbare beeldservice
+  of mislukte download blokkeert de registratie niet. Beide services zijn
+  onderhevig aan eigen rate limits; een basic Tavily-search kost 1 credit.
 - Beheer gebeurt via **Beheer** op de kaarten in het eigen profiel en op de
   detailpagina (aanpassen, verwijderen, plaatje en combi-koppelingen); dit is
   alleen beschikbaar voor de eigenaar en de beheerder. Verwijderen is
@@ -515,6 +519,7 @@ Plan dit bv. dagelijks via een cron-job.
 | `FLASK_HOST` | `127.0.0.1` | luisteradres van de app |
 | `FLASK_PORT` | `5000` | luisterpoort van de app |
 | `FLASK_DEBUG` | `0` | debug-mode; nooit aanzetten buiten localhost |
+| `TAVILY_API_KEY` | – | Tavily Search-sleutel voor de algemene web-fallback (leeg = fallback uit); geheim houden |
 | `SMTP_HOST` | – | SMTP-server voor e-mailnotificaties (leeg = geen e-mail) |
 | `SMTP_PORT` | `587` | SMTP-poort |
 | `SMTP_USER` | – | SMTP-gebruikersnaam |
@@ -522,7 +527,10 @@ Plan dit bv. dagelijks via een cron-job.
 | `SMTP_FROM` | – | afzender van de e-mails |
 | `SMTP_TLS` | `1` | STARTTLS gebruiken |
 
-Zie `.env.example` voor een compleet voorbeeldbestand.
+Zie `.env.example` voor een compleet voorbeeldbestand. Na het wijzigen van
+`.env` herstart je de service met `sudo systemctl restart hebjijvoormij`.
+Tavily documenteert [credits en prijzen](https://docs.tavily.com/documentation/api-credits)
+en [opslag van API-output](https://help.tavily.com/articles/1612400809-storing-caching-retaining-output).
 
 ## Gebruik
 

@@ -426,6 +426,12 @@ class ToolRegistrationTests(unittest.TestCase):
         }
         self.patchers = [
             patch.object(app_module, "get_friend", side_effect=self.get_friend),
+            patch.object(app_module, "suggest_tavily_image", return_value=None),
+            patch.object(
+                app_module,
+                "tavily_image_search_configured",
+                return_value=False,
+            ),
             patch.object(
                 app_module,
                 "get_friends",
@@ -478,6 +484,7 @@ class ToolRegistrationTests(unittest.TestCase):
             "license_version": "1.0",
             "source": "flickr",
             "source_url": "https://example.test/photo/1",
+            "license_note": "Openverse vermeldt de licentie.",
         }
 
     def test_registration_page_and_catalog_are_separate(self):
@@ -570,6 +577,7 @@ class ToolRegistrationTests(unittest.TestCase):
                 "suggest_image",
                 return_value=self.suggestion(),
             ) as suggest,
+            patch.object(app_module, "suggest_tavily_image") as tavily_search,
             patch.object(app_module, "add_tool") as add_tool,
         ):
             response = self.post_new(
@@ -579,6 +587,7 @@ class ToolRegistrationTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         suggest.assert_called_once_with("Bosch PSB Boormachine")
+        tavily_search.assert_not_called()
         add_tool.assert_not_called()
         html = response.get_data(as_text=True)
         self.assertIn('value="Bosch"', html)
@@ -597,8 +606,55 @@ class ToolRegistrationTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         html = response.get_data(as_text=True)
-        self.assertIn("Geen bruikbaar plaatje gevonden", html)
+        self.assertIn("Openverse leverde geen bruikbaar plaatje", html)
+        self.assertIn("Algemene webresultaten vereisen een Tavily API-sleutel", html)
+        self.assertNotIn("tijdelijk niet beschikbaar", html)
         self.assertIn("Gereedschap registreren", html)
+
+    def test_tavily_fallback_is_used_after_empty_openverse_result(self):
+        web_suggestion = self.suggestion()
+        web_suggestion.update(
+            license="Rechten onbekend",
+            license_version="",
+            license_note="Externe webafbeelding; controleer de gebruiksrechten.",
+        )
+        with (
+            patch.object(app_module, "suggest_image", return_value=None),
+            patch.object(
+                app_module,
+                "suggest_tavily_image",
+                return_value=web_suggestion,
+            ) as tavily_search,
+            patch.object(
+                app_module,
+                "tavily_image_search_configured",
+                return_value=True,
+            ),
+        ):
+            response = self.post_new(action="suggest")
+
+        self.assertEqual(response.status_code, 200)
+        tavily_search.assert_called_once_with("Bosch PSB Boormachine")
+        html = response.get_data(as_text=True)
+        self.assertIn("Rechten onbekend", html)
+        self.assertIn("Externe webafbeelding; controleer de gebruiksrechten.", html)
+
+    def test_configured_tavily_fallback_has_distinct_no_result_message(self):
+        with (
+            patch.object(app_module, "suggest_image", return_value=None),
+            patch.object(
+                app_module,
+                "tavily_image_search_configured",
+                return_value=True,
+            ),
+        ):
+            response = self.post_new(action="suggest")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            "Openverse en Tavily leverden geen bruikbaar plaatje",
+            response.get_data(as_text=True),
+        )
 
     def test_accepted_suggestion_is_downloaded_after_registration(self):
         with (
