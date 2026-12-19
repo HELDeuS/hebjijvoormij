@@ -18,7 +18,10 @@
 </section>
 
 <section>
-    <h2>Mijn gereedschap</h2>
+    <div class="page-header">
+        <h2>Mijn gereedschap</h2>
+        <a href="{{ url_for('tool_new') }}" class="button-link">+ Gereedschap registreren</a>
+    </div>
     {% include "_tool_toolbar.html" %}
     {% if tools_list %}
     {% if view == 'list' %}
@@ -28,7 +31,7 @@
     {% endif %}
     {% include "_pagination.html" %}
     {% else %}
-    <p>{% if not search and not category_filter %}Je hebt nog geen gereedschap geregistreerd. Dat kan op de <a href="{{ url_for('tools') }}">Gereedschap</a>-pagina.{% else %}Geen gereedschap gevonden voor deze zoekopdracht.{% endif %}</p>
+    <p>{% if not search and not category_filter %}Je hebt nog geen gereedschap geregistreerd. Dat kan via <a href="{{ url_for('tool_new') }}">Gereedschap registreren</a>.{% else %}Geen gereedschap gevonden voor deze zoekopdracht.{% endif %}</p>
     {% endif %}
 </section>
 

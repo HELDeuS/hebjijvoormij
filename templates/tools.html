@@ -2,43 +2,10 @@
 {% block title %}Gereedschap - hebjijvoormij{% endblock %}
 {% block content %}
 <section>
-    <h2>Gereedschap registreren</h2>
-    <form method="post">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        {% if friend and friend.is_admin %}
-        <label>Eigenaar*
-            <select name="owner_id" required>
-                <option value="">— kies een vriend —</option>
-                {% for f in friends %}
-                <option value="{{ f.id }}" {% if friend and friend.id == f.id %}selected{% endif %}>{{ f.name }}</option>
-                {% endfor %}
-            </select>
-        </label>
-        {% else %}
-        <input type="hidden" name="owner_id" value="{{ friend.id }}">
-        {% endif %}
-        <label>Soort gereedschap* <input type="text" name="name" placeholder="bijv. accuboormachine" required></label>
-        <label>Omschrijving <input type="text" name="description"></label>
-        <label>Categorie <input type="text" name="category" list="categories" placeholder="bv. elektra, tuin, klussen"></label>
-        <label>Merk <input type="text" name="brand" list="brands" placeholder="bv. Bosch"></label>
-        <label>Type <input type="text" name="model" placeholder="bv. PSB 1800 LI-2"></label>
-        <label><input type="checkbox" name="not_lendable" value="1"> Niet uitleenbaar</label>
-        <label>Reden <input type="text" name="not_lendable_reason" placeholder="bv. in reparatie, zelf in gebruik"></label>
-        <label>Niet uitleenbaar vanaf <input type="date" name="not_lendable_from"></label>
-        <label>Niet uitleenbaar t/m <input type="date" name="not_lendable_until"></label>
-        <p class="hint">Binnen het datumbereik kan het gereedschap niet aangevraagd worden; laat de t/m-datum leeg voor een periode zonder einddatum.</p>
-        <datalist id="categories">
-            {% for c in categories %}<option value="{{ c }}"></option>{% endfor %}
-        </datalist>
-        <datalist id="brands">
-            {% for b in brands %}<option value="{{ b }}"></option>{% endfor %}
-        </datalist>
-        <button type="submit">Registreren</button>
-    </form>
-</section>
-
-<section>
-    <h2>Volledige catalogus</h2>
+    <div class="page-header">
+        <h2>Volledige catalogus</h2>
+        <a href="{{ url_for('profile', tab='tools') }}" class="button-link secondary-button">Mijn gereedschap</a>
+    </div>
     {% include "_tool_toolbar.html" %}
     {% if tools_list %}
     {% if view == 'list' %}

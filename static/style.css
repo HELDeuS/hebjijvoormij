@@ -723,3 +723,34 @@ html.dark .conversation-item.active { background: #262d31; }
     .conversation-header-actions .secondary-button,
     .conversation-header-actions .link-remove { min-height: 44px; }
 }
+
+.page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+.page-header h2 { margin: 0; }
+.form-page { max-width: 800px; margin: 0 auto; }
+.tool-form { display: block; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.form-grid label { min-width: 0; }
+.form-grid input:not([type="checkbox"]):not([type="hidden"]),
+.form-grid select,
+.form-grid textarea { width: 100%; }
+.form-full { grid-column: 1 / -1; }
+.form-grid .checkbox-label { flex-direction: row; align-items: center; }
+.form-advanced { margin: 1rem 0; padding: 1rem; border: 1px solid var(--border); border-radius: 8px; }
+.form-advanced summary { cursor: pointer; font-weight: 600; }
+.form-advanced .form-grid { margin-top: 1rem; }
+.form-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; margin-top: 1rem; }
+
+@media (max-width: 640px) {
+    .page-header { align-items: flex-start; }
+    .form-grid { grid-template-columns: 1fr; }
+    .form-actions { flex-direction: column-reverse; }
+    .form-actions .button-link,
+    .form-actions button { width: 100%; }
+}

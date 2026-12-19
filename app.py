@@ -1211,39 +1211,9 @@ def friend_edit(friend_id):
     )
 
 
-@app.route("/tools", methods=["GET", "POST"])
+@app.route("/tools")
 @login_required
 def tools():
-    if request.method == "POST":
-        owner_id = request.form.get("owner_id", type=int)
-        if not g.friend["is_admin"]:
-            owner_id = g.friend["id"]
-        name = request.form.get("name", "").strip()
-        description = request.form.get("description", "").strip()
-        category = request.form.get("category", "").strip()
-        brand = request.form.get("brand", "").strip()
-        model = request.form.get("model", "").strip()
-        if not owner_id or not name:
-            flash(
-                "Eigenaar en soort gereedschap zijn verplicht.",
-                "error",
-            )
-            return redirect(url_for("tools"))
-        not_lendable, nl_reason, nl_from, nl_until, nl_error = (
-            _parse_not_lendable(request.form)
-        )
-        if nl_error:
-            flash(nl_error, "error")
-            return redirect(url_for("tools"))
-        tool_id = add_tool(
-            owner_id, name, description, category, brand, model,
-            not_lendable, nl_reason, nl_from, nl_until,
-        )
-        if tool_id is None:
-            flash("Dit gereedschap bestaat al.", "error")
-        else:
-            flash(f"Gereedschap '{name}' is geregistreerd.", "success")
-        return redirect(url_for("tools"))
     me = g.friend
     tools_list = get_tools() if me["is_admin"] else get_visible_tools(me["id"])
     context = _tools_page_context(tools_list, "tools")
@@ -1256,6 +1226,48 @@ def tools():
     )
 
 
+@app.route("/profile/tools/new", methods=["GET", "POST"])
+@login_required
+def tool_new():
+    me = g.friend
+    if request.method == "POST":
+        owner_id = request.form.get("owner_id", type=int)
+        if not me["is_admin"]:
+            owner_id = me["id"]
+        owner = get_friend(owner_id) if owner_id else None
+        name = request.form.get("name", "").strip()
+        description = request.form.get("description", "").strip()
+        category = request.form.get("category", "").strip()
+        brand = request.form.get("brand", "").strip()
+        model = request.form.get("model", "").strip()
+        if not owner or owner.get("status", "actief") != "actief":
+            flash("Kies een actieve eigenaar.", "error")
+            return redirect(url_for("tool_new"))
+        if not name:
+            flash("Soort gereedschap is verplicht.", "error")
+            return redirect(url_for("tool_new"))
+        not_lendable, nl_reason, nl_from, nl_until, nl_error = (
+            _parse_not_lendable(request.form)
+        )
+        if nl_error:
+            flash(nl_error, "error")
+            return redirect(url_for("tool_new"))
+        tool_id = add_tool(
+            owner_id, name, description, category, brand, model,
+            not_lendable, nl_reason, nl_from, nl_until,
+        )
+        if tool_id is None:
+            flash("Dit gereedschap bestaat al.", "error")
+            return redirect(url_for("tool_new"))
+        flash(f"Gereedschap '{name}' is geregistreerd.", "success")
+        return redirect(url_for("profile", tab="tools"))
+    return render_template(
+        "tool_new.html",
+        categories=get_distinct_values("category"),
+        brands=get_distinct_values("brand"),
+    )
+
+
 def _can_manage(tool):
     friend = g.friend
     return bool(friend and (friend["is_admin"] or tool["owner_id"] == friend["id"]))
@@ -1265,15 +1277,23 @@ def _can_manage(tool):
 @login_required
 def profile():
     me = g.friend
+    tab = request.args.get("tab", "tools")
+    if tab not in ("tools", "loans", "account"):
+        tab = "tools"
     tools_list = [
         dict(tool, owner_name=me["name"])
         for tool in get_friend_tools(me["id"])
     ]
     my_loans = get_scoped_loans(me["id"], [] if not me["is_admin"] else None)
-    context = _tools_page_context(tools_list, "profile")
+    context = _tools_page_context(
+        tools_list,
+        "profile",
+        query_params={"tab": "tools"},
+    )
     return render_template(
         "profile.html",
         account=me,
+        tab=tab,
         my_loans=my_loans,
         links=get_linked_tools_map([t["id"] for t in context["all_tools"]]),
         categories=get_distinct_values("category"),

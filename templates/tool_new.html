@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Gereedschap registreren - hebjijvoormij{% endblock %}
+{% block content %}
+<section class="form-page">
+    <a href="{{ url_for('profile', tab='tools') }}" class="hint">← Terug naar Mijn gereedschap</a>
+    <div class="page-header">
+        <h2>Gereedschap registreren</h2>
+    </div>
+    <form method="post" class="tool-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-grid">
+            {% if friend and friend.is_admin %}
+            <label>Eigenaar*
+                <select name="owner_id" required>
+                    <option value="">— kies een vriend —</option>
+                    {% for account in friends %}
+                    <option value="{{ account.id }}" {% if friend and friend.id == account.id %}selected{% endif %}>{{ account.name }} ({{ account.email }})</option>
+                    {% endfor %}
+                </select>
+            </label>
+            {% else %}
+            <input type="hidden" name="owner_id" value="{{ friend.id }}">
+            {% endif %}
+            <label>Soort gereedschap*
+                <input type="text" name="name" placeholder="bijv. accuboormachine" required>
+            </label>
+            <label>Merk
+                <input type="text" name="brand" list="brands" placeholder="bv. Bosch">
+            </label>
+            <label>Type
+                <input type="text" name="model" placeholder="bv. PSB 1800 LI-2">
+            </label>
+            <label>Categorie
+                <input type="text" name="category" list="categories" placeholder="bv. elektra, tuin, klussen">
+            </label>
+            <label class="form-full">Omschrijving
+                <textarea name="description" rows="4" placeholder="Waarvoor is dit gereedschap geschikt?"></textarea>
+            </label>
+        </div>
+        <details class="form-advanced">
+            <summary>Niet uitleenbaar instellen (optioneel)</summary>
+            <div class="form-grid">
+                <label class="form-full checkbox-label"><input type="checkbox" name="not_lendable" value="1"> Niet uitleenbaar</label>
+                <label class="form-full">Reden
+                    <input type="text" name="not_lendable_reason" placeholder="bv. in reparatie, zelf in gebruik">
+                </label>
+                <label>Niet uitleenbaar vanaf
+                    <input type="date" name="not_lendable_from">
+                </label>
+                <label>Niet uitleenbaar t/m
+                    <input type="date" name="not_lendable_until">
+                </label>
+            </div>
+            <p class="hint">Binnen het datumbereik kan het gereedschap niet aangevraagd worden; laat de t/m-datum leeg voor een periode zonder einddatum.</p>
+        </details>
+        <datalist id="categories">
+            {% for category in categories %}<option value="{{ category }}"></option>{% endfor %}
+        </datalist>
+        <datalist id="brands">
+            {% for brand in brands %}<option value="{{ brand }}"></option>{% endfor %}
+        </datalist>
+        <div class="form-actions">
+            <a href="{{ url_for('profile', tab='tools') }}" class="button-link secondary-button">Annuleren</a>
+            <button type="submit">Gereedschap registreren</button>
+        </div>
+    </form>
+</section>
+{% endblock %}

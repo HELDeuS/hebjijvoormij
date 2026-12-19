@@ -159,5 +159,142 @@ class ProfileToolListTests(unittest.TestCase):
         self.assertIn("Boor 1", html)
 
 
+class ToolRegistrationTests(unittest.TestCase):
+    def setUp(self):
+        app_module.app.config.update(TESTING=True)
+        app_module._schema_checked["done"] = True
+        app_module._last_reminder_check["ts"] = time.time()
+        self.friend = {
+            "id": 1,
+            "name": "Alice",
+            "email": "alice@test.invalid",
+            "status": "actief",
+            "must_change_password": 0,
+            "password_hash": "hash",
+            "is_admin": 0,
+            "date_format": "dmy",
+        }
+        self.other = {
+            "id": 2,
+            "name": "Bob",
+            "email": "bob@test.invalid",
+            "status": "actief",
+            "must_change_password": 0,
+            "password_hash": "hash",
+            "is_admin": 0,
+            "date_format": "dmy",
+        }
+        self.patchers = [
+            patch.object(app_module, "get_friend", side_effect=self.get_friend),
+            patch.object(
+                app_module,
+                "get_friends",
+                return_value=[self.friend, self.other],
+            ),
+            patch.object(app_module, "get_unread_notification_count", return_value=0),
+            patch.object(app_module, "get_setting", return_value="dmy"),
+            patch.object(app_module, "get_distinct_values", return_value=[]),
+            patch.object(app_module, "get_visible_tools", return_value=[]),
+            patch.object(app_module, "get_friend_tools", return_value=[]),
+            patch.object(app_module, "get_scoped_loans", return_value=[]),
+            patch.object(app_module, "get_linked_tools_map", return_value={}),
+            patch.object(app_module, "_run_reminder_check"),
+        ]
+        for patcher in self.patchers:
+            patcher.start()
+        self.client = app_module.app.test_client()
+        with self.client.session_transaction() as session:
+            session["friend_id"] = 1
+            session["csrf_token"] = "token"
+
+    def tearDown(self):
+        for patcher in reversed(self.patchers):
+            patcher.stop()
+
+    def get_friend(self, friend_id):
+        return {1: self.friend, 2: self.other}.get(friend_id)
+
+    def post_new(self, **overrides):
+        data = {
+            "owner_id": "1",
+            "name": "Boormachine",
+            "description": "Accuboormachine",
+            "category": "Elektra",
+            "brand": "Bosch",
+            "model": "PSB",
+            "csrf_token": "token",
+        }
+        data.update(overrides)
+        return self.client.post("/profile/tools/new", data=data)
+
+    def test_registration_page_and_catalog_are_separate(self):
+        response = self.client.get("/profile/tools/new")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('class="tool-form"', response.get_data(as_text=True))
+
+        response = self.client.get("/tools")
+        html = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Volledige catalogus", html)
+        self.assertIn("tool-toolbar", html)
+        self.assertNotIn("<h2>Gereedschap registreren</h2>", html)
+
+        response = self.client.get("/profile?tab=tools")
+        self.assertIn('href="/profile/tools/new"', response.get_data(as_text=True))
+
+    def test_regular_user_cannot_choose_another_owner(self):
+        with patch.object(app_module, "add_tool", return_value=42) as add_tool:
+            response = self.post_new(owner_id="2")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.location.endswith("/profile?tab=tools"))
+        self.assertEqual(add_tool.call_args.args[0], 1)
+        self.assertEqual(add_tool.call_args.args[1], "Boormachine")
+
+    def test_admin_can_choose_active_owner(self):
+        self.friend["is_admin"] = 1
+        with patch.object(app_module, "add_tool", return_value=43) as add_tool:
+            response = self.post_new(owner_id="2", name="Cirkelzaag")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(add_tool.call_args.args[0], 2)
+        self.assertEqual(add_tool.call_args.args[1], "Cirkelzaag")
+
+    def test_admin_rejects_inactive_owner(self):
+        self.friend["is_admin"] = 1
+        self.other["status"] = "nonactief"
+        with patch.object(app_module, "add_tool") as add_tool:
+            response = self.post_new(owner_id="2")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.location.endswith("/profile/tools/new"))
+        add_tool.assert_not_called()
+
+    def test_validation_duplicate_and_csrf(self):
+        with patch.object(app_module, "add_tool") as add_tool:
+            response = self.post_new(name="")
+            self.assertTrue(response.location.endswith("/profile/tools/new"))
+            response = self.post_new(not_lendable="1", not_lendable_from="2026-02-30")
+            self.assertTrue(response.location.endswith("/profile/tools/new"))
+            add_tool.assert_not_called()
+
+        with patch.object(app_module, "add_tool", return_value=None):
+            response = self.post_new()
+            self.assertTrue(response.location.endswith("/profile/tools/new"))
+            with self.client.session_transaction() as session:
+                self.assertIn(
+                    ("error", "Dit gereedschap bestaat al."),
+                    session["_flashes"],
+                )
+
+        with patch.object(app_module, "add_tool") as add_tool:
+            response = self.client.post(
+                "/profile/tools/new",
+                data={"owner_id": "1", "name": "Boormachine"},
+            )
+            self.assertEqual(response.status_code, 400)
+            add_tool.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

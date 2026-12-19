@@ -6,7 +6,7 @@
     {% if tools_list %}
     {% include "_tool_grid.html" %}
     {% else %}
-    <p>Je hebt nog geen gereedschap geregistreerd. Dat kan op de <a href="{{ url_for('tools') }}">Gereedschap</a>-pagina.</p>
+    <p>Je hebt nog geen gereedschap geregistreerd. Dat kan via <a href="{{ url_for('tool_new') }}">Gereedschap registreren</a>.</p>
     {% endif %}
 </section>
 {% endblock %}
