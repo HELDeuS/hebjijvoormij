@@ -33,7 +33,7 @@
             {% for b in brands %}<option value="{{ b }}"></option>{% endfor %}
         </datalist>
         <button type="submit">Opslaan</button>
-        <a href="{{ url_for('tools') }}" class="hint">Annuleren</a>
+        <a href="{{ url_for('tool_detail', tool_id=tool.id) }}" class="hint">Annuleren</a>
     </form>
 </section>
 {% endblock %}

@@ -1,8 +1,8 @@
 import os
 import time
 import unittest
-from urllib.parse import parse_qs, urlparse
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
 
 os.environ["SECRET_KEY"] = "test-secret"
 
@@ -157,6 +157,179 @@ class ProfileToolListTests(unittest.TestCase):
         self.assertIn("Alice", html)
         self.assertIn("Uitgeleend", html)
         self.assertIn("Boor 1", html)
+
+
+class LayoutNavigationTests(unittest.TestCase):
+    def setUp(self):
+        app_module.app.config.update(TESTING=True)
+        app_module._schema_checked["done"] = True
+        app_module._last_reminder_check["ts"] = time.time()
+        self.friend = {
+            "id": 1,
+            "name": "Alice",
+            "email": "alice@test.invalid",
+            "phone": None,
+            "status": "actief",
+            "must_change_password": 0,
+            "password_hash": "hash",
+            "is_admin": 0,
+            "date_format": "dmy",
+        }
+        self.patchers = [
+            patch.object(app_module, "get_friend", return_value=self.friend),
+            patch.object(app_module, "get_friends", return_value=[self.friend]),
+            patch.object(app_module, "get_unread_notification_count", return_value=0),
+            patch.object(app_module, "get_setting", return_value="dmy"),
+            patch.object(app_module, "get_distinct_values", return_value=[]),
+            patch.object(app_module, "get_visible_tools", return_value=[]),
+            patch.object(app_module, "get_friend_tools", return_value=[]),
+            patch.object(app_module, "get_scoped_loans", return_value=[]),
+            patch.object(app_module, "get_linked_tools_map", return_value={}),
+            patch.object(app_module, "get_active_loan", return_value=None),
+            patch.object(app_module, "_run_reminder_check"),
+        ]
+        for patcher in self.patchers:
+            patcher.start()
+        self.client = app_module.app.test_client()
+        with self.client.session_transaction() as session:
+            session["friend_id"] = 1
+            session["csrf_token"] = "token"
+
+    def tearDown(self):
+        for patcher in reversed(self.patchers):
+            patcher.stop()
+
+    def test_main_navigation_and_active_section(self):
+        response = self.client.get("/tools")
+        html = response.get_data(as_text=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('id="main-nav"', html)
+        self.assertIn('id="nav-toggle"', html)
+        for path, label in [
+            ("/", "Overzicht"),
+            ("/tools", "Gereedschap"),
+            ("/loans", "Uitleningen"),
+            ("/circles", "Kringen"),
+            ("/messages", "Berichten"),
+        ]:
+            self.assertIn(f'href="{path}"', html)
+            self.assertIn(label, html)
+        self.assertIn(
+            'href="/tools" class="active" aria-current="page"',
+            html,
+        )
+        self.assertNotIn(">Beheer ▾</summary>", html)
+
+        self.friend["is_admin"] = 1
+        response = self.client.get("/friends")
+        html = response.get_data(as_text=True)
+        self.assertIn(">Beheer ▾</summary>", html)
+        self.assertIn('class="active">Beheer', html)
+        self.assertIn('href="/stats"', html)
+
+    def test_profile_tabs_and_removed_mytools_route(self):
+        response = self.client.get("/profile?tab=account")
+        html = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        for tab, label in [
+            ("tools", "Mijn gereedschap"),
+            ("loans", "Mijn uitleningen"),
+            ("account", "Account"),
+        ]:
+            self.assertIn(f'href="/profile?tab={tab}"', html)
+            self.assertIn(label, html)
+        self.assertIn(
+            'href="/profile?tab=account" class="active" aria-current="page"',
+            html,
+        )
+        self.assertIn("<h2>Mijn account</h2>", html)
+        self.assertNotIn("<h2>Mijn gereedschap</h2>", html)
+
+        response = self.client.get("/profile?tab=loans")
+        self.assertIn("<h2>Mijn uitleningen</h2>", response.get_data(as_text=True))
+        self.assertEqual(self.client.get("/mytools").status_code, 404)
+
+    def test_public_cards_have_details_and_profile_cards_have_manage(self):
+        tool = make_tool(1)
+        with patch.object(app_module, "get_visible_tools", return_value=[tool]):
+            response = self.client.get("/tools")
+        html = response.get_data(as_text=True)
+        self.assertIn(">Details</a>", html)
+        self.assertNotIn(">Beheer</a>", html)
+        self.assertNotIn(" Goed te combineren met", html)
+
+        with patch.object(app_module, "get_friend_tools", return_value=[tool]):
+            response = self.client.get("/profile?tab=tools")
+        html = response.get_data(as_text=True)
+        self.assertIn(">Beheer</a>", html)
+        self.assertNotIn(">Details</a>", html)
+
+    def test_detail_contains_combi_management(self):
+        tool = make_tool(1)
+        other = make_tool(2, name="Schroefmachine")
+        with (
+            patch.object(app_module, "get_tool", return_value=tool),
+            patch.object(
+                app_module,
+                "get_visible_tools",
+                return_value=[tool, other],
+            ),
+        ):
+            response = self.client.get("/tools/1")
+
+        html = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('class="inline link-add"', html)
+        self.assertIn('action="/tools/1/link"', html)
+        self.assertIn('<option value="2">Schroefmachine', html)
+        self.assertIn('href="/tools/1/edit"', html)
+
+    def test_management_actions_return_to_detail_or_profile(self):
+        tool = make_tool(1)
+        with (
+            patch.object(app_module, "get_tool", return_value=tool),
+            patch.object(app_module, "add_tool_link", return_value=True),
+        ):
+            response = self.client.post(
+                "/tools/1/link",
+                data={"linked_tool_id": "2", "csrf_token": "token"},
+            )
+        self.assertTrue(response.location.endswith("/tools/1"))
+
+        with (
+            patch.object(app_module, "get_tool", return_value=tool),
+            patch.object(app_module, "update_tool", return_value=True),
+        ):
+            response = self.client.post(
+                "/tools/1/edit",
+                data={
+                    "owner_id": "1",
+                    "name": "Boormachine",
+                    "csrf_token": "token",
+                },
+            )
+        self.assertTrue(response.location.endswith("/tools/1"))
+
+        with (
+            patch.object(app_module, "get_tool", return_value=tool),
+            patch.object(app_module, "remove_tool_image"),
+        ):
+            response = self.client.post(
+                "/tools/1/image",
+                data={"action": "remove", "csrf_token": "token"},
+            )
+        self.assertTrue(response.location.endswith("/tools/1"))
+
+        with (
+            patch.object(app_module, "get_tool", return_value=tool),
+            patch.object(app_module, "delete_tool", return_value=True),
+        ):
+            response = self.client.post(
+                "/tools/1/delete",
+                data={"csrf_token": "token"},
+            )
+        self.assertTrue(response.location.endswith("/profile?tab=tools"))
 
 
 class ToolRegistrationTests(unittest.TestCase):

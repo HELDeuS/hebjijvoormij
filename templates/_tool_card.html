@@ -1,0 +1,31 @@
+<article class="tool-card">
+    <div class="tool-image">
+        <a href="{{ url_for('tool_detail', tool_id=tool.id) }}">
+            {% if tool.image_path %}
+            <img src="{{ url_for('static', filename=tool.image_path) }}" alt="{{ tool.name }}">
+            {% else %}
+            <span class="no-image">🔧</span>
+            {% endif %}
+        </a>
+    </div>
+    <div class="tool-body">
+        <h3><a href="{{ url_for('tool_detail', tool_id=tool.id) }}" class="tool-title-link">{{ tool.name }}</a></h3>
+        {% if tool.brand or tool.model %}
+        <p class="meta">{{ [tool.brand, tool.model] | select | join(' ') }}</p>
+        {% endif %}
+        {% if tool.category %}<p class="meta">{{ tool.category }}</p>{% endif %}
+        {% if tool.owner_name %}<p class="owner">van {{ tool.owner_name }}</p>{% endif %}
+        {% if tool.description %}<p>{{ tool.description|truncate(120) }}</p>{% endif %}
+        <p>
+            {% if tool.active_loan_id or tool.loan_id %}
+            <span class="status {{ tool.loan_status }}">{{ STATUS_LABELS[tool.loan_status] }}</span>
+            {% else %}
+            <span class="status beschikbaar">Beschikbaar</span>
+            {% endif %}
+            {% if is_not_lendable(tool) %}
+            <span class="status niet-uitleenbaar">Niet uitleenbaar</span>
+            {% endif %}
+        </p>
+        <a href="{{ url_for('tool_detail', tool_id=tool.id) }}" class="button-link {{ '' if manage_view else 'secondary-button' }}">{{ 'Beheer' if manage_view else 'Details' }}</a>
+    </div>
+</article>

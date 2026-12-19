@@ -396,7 +396,7 @@ html.dark .tool-detail-image { background: #262d31; }
     .tool-body,
     .tool-detail-body,
     .circle-card { min-width: 0; }
-    .tool-detail { flex-direction: column; gap: 1rem; }
+    .tool-detail { flex-direction: column; flex-wrap: nowrap; gap: 1rem; }
     .tool-detail-image {
         flex: 1 1 auto;
         width: 100%;
@@ -404,7 +404,7 @@ html.dark .tool-detail-image { background: #262d31; }
         min-height: 220px;
         max-height: 320px;
     }
-    .tool-detail-body { flex: 1 1 auto; min-width: 0; }
+    .tool-detail-body { flex: 1 1 auto; width: 100%; min-width: 0; }
     .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
     .circle-card { padding: 1rem; }
     .circle-card h3 { line-height: 1.5; }
@@ -753,4 +753,122 @@ html.dark .conversation-item.active { background: #262d31; }
     .form-actions { flex-direction: column-reverse; }
     .form-actions .button-link,
     .form-actions button { width: 100%; }
+}
+
+.nav-toggle { display: none; }
+.nav-menu,
+.user-menu { position: relative; }
+.nav-menu summary,
+.user-menu summary { list-style: none; cursor: pointer; }
+.nav-menu summary::-webkit-details-marker,
+.user-menu summary::-webkit-details-marker { display: none; }
+.nav-menu summary { color: #fff; font-weight: 600; }
+.nav-menu-dropdown,
+.user-menu-dropdown {
+    position: absolute;
+    top: calc(100% + .5rem);
+    z-index: 50;
+    min-width: 190px;
+    padding: .5rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--card);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+}
+.nav-menu-dropdown { left: 0; }
+.user-menu-dropdown { right: 0; }
+.nav-menu-dropdown a,
+.user-menu-dropdown a {
+    display: block;
+    padding: .55rem .65rem;
+    border-radius: 5px;
+    color: var(--text);
+    text-decoration: none;
+}
+.nav-menu-dropdown a:hover,
+.user-menu-dropdown a:hover { background: var(--bg); }
+.user-menu-dropdown form { display: block; margin: 0; }
+.user-menu-dropdown form button {
+    display: flex;
+    justify-content: flex-start;
+    width: 100%;
+    padding: .55rem .65rem;
+    background: transparent;
+    color: var(--text);
+}
+.user-menu-dropdown form button:hover { background: var(--bg); }
+.user-menu .profile-link {
+    display: block;
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+nav a.active,
+.nav-menu summary.active { text-decoration: underline; text-underline-offset: 6px; }
+.profile-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    margin-bottom: 1rem;
+    padding-bottom: .75rem;
+    border-bottom: 1px solid var(--border);
+}
+.profile-tabs a {
+    padding: .55rem .85rem;
+    border-radius: 999px;
+    color: var(--muted);
+    font-weight: 600;
+    text-decoration: none;
+}
+.profile-tabs a.active { background: var(--primary); color: #fff; }
+.tool-card .button-link { align-self: flex-start; margin-top: auto; }
+.tool-card p { overflow-wrap: break-word; }
+
+@media (max-width: 760px) {
+    html.js .nav-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
+        border: 1px solid rgba(255, 255, 255, .35);
+        border-radius: 6px;
+        background: transparent;
+        color: #fff;
+        font-size: 1.2rem;
+    }
+    header h1 { flex: 1 1 auto; }
+    .user-bar {
+        order: 2;
+        flex: 1 1 100%;
+        justify-content: space-between;
+        width: 100%;
+    }
+    header nav {
+        order: 3;
+        flex: 1 1 100%;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+    }
+    html.js header nav { display: none; }
+    html.js header nav.is-open { display: grid; }
+    header nav a.active { background: rgba(255, 255, 255, .25); }
+    .nav-menu { grid-column: 1 / -1; }
+    .nav-menu summary {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        padding: .45rem .5rem;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, .12);
+    }
+    .nav-menu-dropdown { position: static; width: 100%; min-width: 0; box-shadow: none; }
+    .profile-tabs { flex-wrap: nowrap; overflow-x: auto; }
+    .profile-tabs a { white-space: nowrap; }
+}
+
+@media (max-width: 360px) {
+    header nav { grid-template-columns: 1fr; }
 }

@@ -17,7 +17,7 @@
             </select>
         </label>
         <button type="submit">Opslaan</button>
-        <a href="{{ url_for('friends') }}" class="hint">Annuleren</a>
+        <a href="{{ url_for('profile', tab='account') if account.id == friend.id else url_for('friends') }}" class="hint">Annuleren</a>
     </form>
     {% if account.must_change_password %}
     <p class="hint">Deze gebruiker moet bij de volgende login een eigen wachtwoord kiezen.</p>

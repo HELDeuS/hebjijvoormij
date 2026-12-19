@@ -8,7 +8,7 @@
     {% if view == 'list' %}
     {% include "_tool_list.html" %}
     {% else %}
-    {% include "_tool_grid.html" %}
+    {% include "_tool_cards.html" %}
     {% endif %}
     {% else %}
     <p>Geen gereedschap gevonden{% if search or category_filter %} voor deze zoekopdracht{% endif %}.</p>

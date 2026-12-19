@@ -5,8 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}hebjijvoormij{% endblock %}</title>
     <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=6">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=7">
     <script>
+        document.documentElement.classList.add("js");
         (function () {
             var stored = localStorage.getItem("theme");
             var dark = stored === "dark" ||
@@ -20,15 +21,21 @@
 <header>
     <h1>🔧 hebjijvoormij</h1>
     {% if friend %}
-    <nav>
-        <a href="{{ url_for('index') }}">Overzicht</a>
-        <a href="{{ url_for('friends') }}">Vrienden</a>
-        <a href="{{ url_for('circles') }}">Kringen</a>
-        <a href="{{ url_for('stats') }}">Statistieken</a>
-        <a href="{{ url_for('messages') }}">Berichten</a>
-        <a href="{{ url_for('tools') }}">Gereedschap</a>
+    <button type="button" id="nav-toggle" class="nav-toggle" aria-expanded="false" aria-controls="main-nav" aria-label="Hoofdmenu openen">☰</button>
+    <nav id="main-nav" aria-label="Hoofdnavigatie">
+        <a href="{{ url_for('index') }}" class="{{ 'active' if nav_section == 'index' else '' }}" {% if nav_section == 'index' %}aria-current="page"{% endif %}>Overzicht</a>
+        <a href="{{ url_for('tools') }}" class="{{ 'active' if nav_section == 'tools' else '' }}" {% if nav_section == 'tools' %}aria-current="page"{% endif %}>Gereedschap</a>
+        <a href="{{ url_for('loans') }}" class="{{ 'active' if nav_section == 'loans' else '' }}" {% if nav_section == 'loans' %}aria-current="page"{% endif %}>Uitleningen</a>
+        <a href="{{ url_for('circles') }}" class="{{ 'active' if nav_section == 'circles' else '' }}" {% if nav_section == 'circles' %}aria-current="page"{% endif %}>Kringen</a>
+        <a href="{{ url_for('messages') }}" class="{{ 'active' if nav_section == 'messages' else '' }}" {% if nav_section == 'messages' %}aria-current="page"{% endif %}>Berichten</a>
         {% if friend.is_admin %}
-        <a href="{{ url_for('loans') }}">Uitleningen</a>
+        <details class="nav-menu">
+            <summary class="{{ 'active' if nav_section == 'admin' else '' }}">Beheer ▾</summary>
+            <div class="nav-menu-dropdown">
+                <a href="{{ url_for('friends') }}">Vrienden</a>
+                <a href="{{ url_for('stats') }}">Statistieken</a>
+            </div>
+        </details>
         {% endif %}
     </nav>
     <div class="user-bar">
@@ -36,11 +43,16 @@
             🔔{% if unread_notifications %}<span class="bell-count">{{ unread_notifications }}</span>{% endif %}
         </a>
         <button type="button" id="theme-toggle" class="theme-toggle" title="Donker/licht thema wisselen">🌙</button>
-        <a href="{{ url_for('profile') }}" class="profile-link" title="{{ friend.name }} — naar mijn profiel">👋 {{ friend.name }}</a>
-        <form method="post" action="{{ url_for('logout') }}" class="inline">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit">Uitloggen</button>
-        </form>
+        <details class="user-menu">
+            <summary class="profile-link" title="{{ friend.name }} — profiel en uitloggen">👋 {{ friend.name }} ▾</summary>
+            <div class="user-menu-dropdown">
+                <a href="{{ url_for('profile') }}">Mijn profiel</a>
+                <form method="post" action="{{ url_for('logout') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit">Uitloggen</button>
+                </form>
+            </div>
+        </details>
     </div>
     {% endif %}
 </header>
@@ -61,15 +73,33 @@
     <p>Gereedschap van vrienden, voor vrienden.</p>
 </footer>
 <script>
-    document.getElementById("theme-toggle").addEventListener("click", function () {
-        var root = document.documentElement;
-        var dark = root.classList.toggle("dark");
-        localStorage.setItem("theme", dark ? "dark" : "light");
-        this.textContent = dark ? "☀️" : "🌙";
-    });
     (function () {
-        var toggle = document.getElementById("theme-toggle");
-        toggle.textContent = document.documentElement.classList.contains("dark") ? "☀️" : "🌙";
+        var themeToggle = document.getElementById("theme-toggle");
+        if (themeToggle) {
+            themeToggle.addEventListener("click", function () {
+                var root = document.documentElement;
+                var dark = root.classList.toggle("dark");
+                localStorage.setItem("theme", dark ? "dark" : "light");
+                this.textContent = dark ? "☀️" : "🌙";
+            });
+            themeToggle.textContent = document.documentElement.classList.contains("dark") ? "☀️" : "🌙";
+        }
+
+        var navToggle = document.getElementById("nav-toggle");
+        var mainNav = document.getElementById("main-nav");
+        if (navToggle && mainNav) {
+            navToggle.addEventListener("click", function () {
+                var open = mainNav.classList.toggle("is-open");
+                navToggle.setAttribute("aria-expanded", open ? "true" : "false");
+                navToggle.setAttribute("aria-label", open ? "Hoofdmenu sluiten" : "Hoofdmenu openen");
+            });
+        }
+
+        document.addEventListener("click", function (event) {
+            document.querySelectorAll("details.nav-menu[open], details.user-menu[open]").forEach(function (details) {
+                if (!details.contains(event.target)) details.removeAttribute("open");
+            });
+        });
     })();
 </script>
 </body>

@@ -1,22 +1,16 @@
 {% extends "base.html" %}
 {% block title %}Mijn profiel - hebjijvoormij{% endblock %}
 {% block content %}
-<section>
-    <h2>Mijn account</h2>
-    <p class="meta">
-        <strong>{{ account.name }}</strong> — {{ account.email }}{% if account.phone %} — {{ account.phone }}{% endif %}
-    </p>
-    <div class="manage-row">
-        <a href="{{ url_for('friend_edit', friend_id=account.id) }}" class="button-link">Gegevens aanpassen</a>
-        <form method="post" action="{{ url_for('friend_delete', friend_id=account.id) }}" class="inline"
-              onsubmit="return confirm('Je account verwijderen? Al je gereedschap, uitleningen en kringen gaan mee.');">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="reject">Account verwijderen</button>
-        </form>
-    </div>
-    <p class="hint">Bij "Gegevens aanpassen" kun je ook je wachtwoord wijzigen.</p>
-</section>
+<div class="page-header">
+    <h2>Mijn profiel</h2>
+</div>
+<nav class="profile-tabs" aria-label="Profielonderdelen">
+    <a href="{{ url_for('profile', tab='tools') }}" class="{{ 'active' if tab == 'tools' else '' }}" {% if tab == 'tools' %}aria-current="page"{% endif %}>Mijn gereedschap</a>
+    <a href="{{ url_for('profile', tab='loans') }}" class="{{ 'active' if tab == 'loans' else '' }}" {% if tab == 'loans' %}aria-current="page"{% endif %}>Mijn uitleningen</a>
+    <a href="{{ url_for('profile', tab='account') }}" class="{{ 'active' if tab == 'account' else '' }}" {% if tab == 'account' %}aria-current="page"{% endif %}>Account</a>
+</nav>
 
+{% if tab == 'tools' %}
 <section>
     <div class="page-header">
         <h2>Mijn gereedschap</h2>
@@ -34,10 +28,12 @@
     <p>{% if not search and not category_filter %}Je hebt nog geen gereedschap geregistreerd. Dat kan via <a href="{{ url_for('tool_new') }}">Gereedschap registreren</a>.{% else %}Geen gereedschap gevonden voor deze zoekopdracht.{% endif %}</p>
     {% endif %}
 </section>
-
+{% elif tab == 'loans' %}
 <section>
-    <h2>Mijn uitleningen</h2>
-    <p><a href="{{ url_for('loans') }}" class="button-link">Uitlening aanvragen of beheren</a></p>
+    <div class="page-header">
+        <h2>Mijn uitleningen</h2>
+        <a href="{{ url_for('loans') }}" class="button-link">Uitlening aanvragen of beheren</a>
+    </div>
     {% if my_loans %}
     <div class="table-scroll" role="region" aria-label="Tabel horizontaal schuiven" tabindex="0"><table>
         <thead>
@@ -60,4 +56,21 @@
     <p>Nog geen uitleningen.</p>
     {% endif %}
 </section>
+{% else %}
+<section>
+    <h2>Mijn account</h2>
+    <p class="meta">
+        <strong>{{ account.name }}</strong> — {{ account.email }}{% if account.phone %} — {{ account.phone }}{% endif %}
+    </p>
+    <div class="manage-row">
+        <a href="{{ url_for('friend_edit', friend_id=account.id) }}" class="button-link">Gegevens aanpassen</a>
+        <form method="post" action="{{ url_for('friend_delete', friend_id=account.id) }}" class="inline"
+              onsubmit="return confirm('Je account verwijderen? Al je gereedschap, uitleningen en kringen gaan mee.');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="reject">Account verwijderen</button>
+        </form>
+    </div>
+    <p class="hint">Bij "Gegevens aanpassen" kun je ook je wachtwoord wijzigen.</p>
+</section>
+{% endif %}
 {% endblock %}

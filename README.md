@@ -15,6 +15,14 @@ meldingen en berichten.
 
 ## Functies
 
+### Navigatie en profiel
+- De hoofdnavigatie bevat **Overzicht**, **Gereedschap**, **Uitleningen**,
+  **Kringen** en **Berichten**; op smalle schermen is dit een inklapbaar menu.
+- Beheerders vinden **Vrienden** en **Statistieken** onder **Beheer**.
+- Het profiel heeft drie tabs: **Mijn gereedschap**, **Mijn uitleningen** en
+  **Account**. Nieuwe gereedschappen registreer je via **Mijn gereedschap** →
+  **Gereedschap registreren**.
+
 ### Accounts en rollen
 - Zelfregistratie; de beheerder keurt nieuwe accounts goed of wijst ze af.
 - De beheerder kan accounts aanmaken, aanpassen, op non-actief zetten
@@ -39,17 +47,18 @@ meldingen en berichten.
 - Plaatjes: uploaden (jpg, png, webp of gif, max. 5 MB) of een
   directe afbeeldings-URL; de app downloadt en bewaart de
   afbeelding op de server (met validatie op type en afmetingen).
-- Beheerknoppen (aanpassen, verwijderen, plaatje) zijn alleen
-  zichtbaar voor de eigenaar en de beheerder; verwijderen is
+- Beheer gebeurt via **Beheer** op de kaarten in het eigen profiel en op de
+  detailpagina (aanpassen, verwijderen, plaatje en combi-koppelingen); dit is
+  alleen beschikbaar voor de eigenaar en de beheerder. Verwijderen is
   geblokkeerd zolang gereedschap is uitgeleend of aangevraagd.
 - **Niet uitleenbaar**: markeer gereedschap met een optionele reden
   (bv. "in reparatie", "zelf in gebruik"), een vanaf-datum en een
   optionele einddatum. Binnen dat datumbereik kan het niet aangevraagd
   worden (hoofd- noch combi-gereedschap); buiten het bereik kan het
-  gewoon aangevraagd worden. Kaarten, lijsten en de detailpagina
-  tonen de status met reden en periode.
-- **Combi-gereedschap**: koppel bijbehorend gereedschap (bv. boren
-  bij een boormachine); bij een leenverzoek zijn combi-tools
+  gewoon aangevraagd worden. Kaarten en lijsten tonen de status; de
+  detailpagina toont ook de reden en periode.
+- **Combi-gereedschap**: koppel bijbehorend gereedschap via de detailpagina
+  (bv. boren bij een boormachine); bij een leenverzoek zijn combi-tools
   direct aanvinkbaar en krijgen ze hetzelfde datumbereik en dezelfde
   notitie.
 
@@ -57,7 +66,7 @@ meldingen en berichten.
 - Leenverzoeken met **verplichte vanaf- en tot-datum** en een
   optionele notitie; de statuscyclus is `aangevraagd` →
   `uitgeleend` → `teruggekeerd` (of `geweigerd`).
-- Aanvragen kan vanaf de gereedschapskaart (het gereedschap is dan
+- Aanvragen kan vanaf de gereedschapsdetailpagina (het gereedschap is dan
   al ingevuld) of via het formulier op de uitleningenpagina.
 - De eigenaar keurt goed of weigert — vanaf de detailpagina of de
   uitleningenpagina; terugkeer registreert hij met "Teruggekeerd".
@@ -511,21 +520,22 @@ Zie `.env.example` voor een compleet voorbeeldbestand.
 1. **Eerste keer**: log in als beheerder (`ADMIN_EMAIL` /
    `ADMIN_PASSWORD`) en kies direct een nieuw wachtwoord.
 2. **Gebruikers**: nieuwe gebruikers registreren zichzelf via de
-   loginpagina; de beheerder keurt ze goed onder **Vrienden**.
+   loginpagina; de beheerder keurt ze goed onder **Beheer** → **Vrienden**.
 3. **Kringen**: maak onder **Kringen** een vriendenkring aan (je wordt
    automatisch kringbeheerder) en voeg je vrienden toe; alleen
    kringgenoten zien elkaars gereedschap en kunnen van elkaar lenen.
-4. **Gereedschap**: registreer gereedschap onder **Gereedschap** met
-   soort, merk en type; voeg een plaatje toe via upload of URL.
-5. **Lenen**: vraag een uitlening aan vanaf de gereedschapskaart of de
-   uitleningenpagina (vanaf- en tot-datum verplicht, notitie
-   optioneel, combi-gereedschap direct aanvinkbaar). De eigenaar
-   keurt goed of wijst af; daarna registreert hij de terugkeer.
+4. **Gereedschap**: registreer gereedschap via **Mijn profiel** →
+   **Mijn gereedschap** → **Gereedschap registreren**; voeg daarna een
+   plaatje toe via de detailpagina.
+5. **Lenen**: vraag een uitlening aan vanaf de gereedschapsdetailpagina of de
+   uitleningenpagina (vanaf- en tot-datum verplicht, notitie optioneel,
+   combi-gereedschap direct aanvinkbaar). De eigenaar keurt goed of wijst af;
+   daarna registreert hij de terugkeer.
 6. **Meldingen en berichten**: de bel rechtsboven toont meldingen
    (met e-mail indien SMTP is ingesteld); onder **Berichten** stuur
    je kringgenoten een bericht.
-7. **Profiel**: klik rechtsboven op je naam voor je eigen gegevens,
-   gereedschap, uitleningen en je datumnotatie.
+7. **Profiel**: klik rechtsboven op je naam en kies de tab **Mijn gereedschap**,
+   **Mijn uitleningen** of **Account**.
 
 ## Database-schema
 

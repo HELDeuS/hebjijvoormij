@@ -249,6 +249,23 @@ def _notify(friend_id, type_, message, link=None, ref_id=None):
         app.logger.warning("E-mail bij melding faalde: %s", exc)
 
 
+def _nav_section():
+    endpoint = request.endpoint or ""
+    if endpoint == "index":
+        return "index"
+    if endpoint.startswith("tool"):
+        return "tools"
+    if endpoint.startswith("circle"):
+        return "circles"
+    if endpoint == "loans":
+        return "loans"
+    if endpoint.startswith(("message", "conversation")):
+        return "messages"
+    if endpoint.startswith("friend") or endpoint in {"friends", "stats"}:
+        return "admin"
+    return ""
+
+
 @app.context_processor
 def inject_globals():
     me = g.get("friend")
@@ -257,6 +274,7 @@ def inject_globals():
         "friend": me,
         "unread_notifications": get_unread_notification_count(me["id"]) if me else 0,
         "csrf_token": _csrf_token,
+        "nav_section": _nav_section(),
     }
 
 
@@ -1024,7 +1042,6 @@ def circle_tools(circle_id):
     return render_template(
         "circle_tools.html",
         circle=circle,
-        links=get_linked_tools_map([t["id"] for t in context["all_tools"]]),
         categories=sorted({t["category"] for t in all_tools if t["category"]}),
         **context,
     )
@@ -1219,7 +1236,6 @@ def tools():
     context = _tools_page_context(tools_list, "tools")
     return render_template(
         "tools.html",
-        links=get_linked_tools_map([t["id"] for t in context["all_tools"]]),
         categories=get_distinct_values("category"),
         brands=get_distinct_values("brand"),
         **context,
@@ -1295,23 +1311,8 @@ def profile():
         account=me,
         tab=tab,
         my_loans=my_loans,
-        links=get_linked_tools_map([t["id"] for t in context["all_tools"]]),
         categories=get_distinct_values("category"),
         **context,
-    )
-
-
-@app.route("/mytools")
-@login_required
-def my_tools():
-    me = g.friend
-    tools_list = get_friend_tools(me["id"])
-    all_tools = get_tools() if me["is_admin"] else get_visible_tools(me["id"])
-    return render_template(
-        "mytools.html",
-        tools_list=tools_list,
-        all_tools=all_tools,
-        links=get_linked_tools_map([t["id"] for t in tools_list]),
     )
 
 
@@ -1337,6 +1338,11 @@ def tool_detail(tool_id):
     loan = get_loan(active_loan["id"]) if active_loan else None
     visible = get_tools() if me["is_admin"] else get_visible_tools(me["id"])
     available_tools = [t for t in visible if not t["active_loan_id"]]
+    owner_tools = [
+        t
+        for t in visible
+        if t["owner_id"] == tool["owner_id"] and t["id"] != tool_id
+    ]
     combi_options = []
     for link in links:
         linked = next(
@@ -1352,6 +1358,7 @@ def tool_detail(tool_id):
         available=active_loan is None,
         active_loan=loan,
         combi_options=combi_options,
+        owner_tools=owner_tools,
         is_own=tool["owner_id"] == me["id"],
         can_manage=_can_manage(tool),
     )
@@ -1406,7 +1413,7 @@ def tool_edit(tool_id):
                 not_lendable, nl_reason, nl_from, nl_until,
             ):
                 flash(f"Gereedschap '{name}' is aangepast.", "success")
-                return redirect(url_for("tools"))
+                return redirect(url_for("tool_detail", tool_id=tool_id))
             else:
                 flash(
                     "Deze combinatie van eigenaar en soort gereedschap bestaat al.",
@@ -1458,7 +1465,7 @@ def tool_delete(tool_id):
             "wacht tot het is teruggekeerd.",
             "error",
         )
-    return redirect(url_for("tools"))
+    return redirect(url_for("profile", tab="tools"))
 
 
 @app.route("/tools/<int:tool_id>/link", methods=["POST"])
@@ -1495,7 +1502,7 @@ def tool_link(tool_id):
             flash(f"'{tool['name']}' is gekoppeld aan '{linked['name']}'.", "success")
         else:
             flash("Deze koppeling bestaat al.", "error")
-    return redirect(url_for("tools"))
+    return redirect(url_for("tool_detail", tool_id=tool_id))
 
 
 @app.route("/tools/<int:tool_id>/image", methods=["POST"])
@@ -1539,7 +1546,7 @@ def tool_image(tool_id):
     elif action == "remove":
         remove_tool_image(tool_id)
         flash("Plaatje verwijderd.", "success")
-    return redirect(url_for("tools"))
+    return redirect(url_for("tool_detail", tool_id=tool_id))
 
 
 @app.route("/loans", methods=["GET", "POST"])
