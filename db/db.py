@@ -14,6 +14,17 @@ DB_CONFIG = {
     "autocommit": True,
 }
 
+LOAN_DATE_CONSTRAINTS = {
+    "chk_loan_period_dates": (
+        "ALTER TABLE loans ADD CONSTRAINT chk_loan_period_dates "
+        "CHECK (date_from IS NULL OR date_until IS NULL OR date_until >= date_from)"
+    ),
+    "chk_loan_return_dates": (
+        "ALTER TABLE loans ADD CONSTRAINT chk_loan_return_dates "
+        "CHECK (lent_at IS NULL OR returned_at IS NULL OR returned_at >= lent_at)"
+    ),
+}
+
 _pool = None
 _pool_lock = threading.Lock()
 
@@ -129,6 +140,20 @@ def _migrate(cur):
             cur.execute(statement)
 
 
+def _ensure_loan_date_constraints(db):
+    existing = {
+        row["CONSTRAINT_NAME"]
+        for row in db._query(
+            "SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS "
+            "WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'loans'",
+            (DB_CONFIG["database"],),
+        )
+    }
+    for name, statement in LOAN_DATE_CONSTRAINTS.items():
+        if name not in existing:
+            db._execute(statement)
+
+
 def ensure_schema():
     """Zet het databaseschema recht met de gewone app-gebruiker (die alle
     rechten heeft op de database): voert schema.sql uit en voegt ontbrekende
@@ -217,6 +242,7 @@ def ensure_schema():
         }.items():
             if column not in loan_columns:
                 db._execute(statement)
+        _ensure_loan_date_constraints(db)
         for column, statement in tool_migrations.items():
             if column not in tool_columns:
                 db._execute(statement)

@@ -45,6 +45,12 @@ CREATE TABLE IF NOT EXISTS loans (
     active_flag TINYINT GENERATED ALWAYS AS (
         CASE WHEN status IN ('aangevraagd', 'uitgeleend') THEN 1 END
     ) VIRTUAL,
+    CONSTRAINT chk_loan_period_dates CHECK (
+        date_from IS NULL OR date_until IS NULL OR date_until >= date_from
+    ),
+    CONSTRAINT chk_loan_return_dates CHECK (
+        lent_at IS NULL OR returned_at IS NULL OR returned_at >= lent_at
+    ),
     UNIQUE KEY uq_active_loan (tool_id, active_flag),
     FOREIGN KEY (tool_id) REFERENCES tools(id),
     FOREIGN KEY (borrower_id) REFERENCES friends(id)

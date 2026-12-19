@@ -61,7 +61,7 @@
         {% if is_own %}
         <p class="hint">Dit is je eigen gereedschap; je kunt het niet van jezelf lenen.</p>
         {% elif available %}
-        <form method="post" action="{{ url_for('loans') }}">
+        <form method="post" action="{{ url_for('loans') }}" class="loan-period-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="action" value="request">
             <input type="hidden" name="tool_id" value="{{ tool.id }}">

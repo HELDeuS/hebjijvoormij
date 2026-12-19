@@ -3,7 +3,7 @@
 {% block content %}
 <section>
     <h2>Leenverzoek aanmaken</h2>
-    <form method="post">
+    <form method="post" class="loan-period-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="action" value="request">
         <label>Gereedschap*

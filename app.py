@@ -119,6 +119,20 @@ def _parse_date(value):
         return None
 
 
+def _parse_loan_period(form):
+    date_from = form.get("date_from", "").strip()
+    date_until = form.get("date_until", "").strip()
+    if not date_from or not date_until:
+        return None, None, "Geef een vanaf- en tot-datum op voor het leenverzoek."
+    parsed_from = _parse_date(date_from)
+    parsed_until = _parse_date(date_until)
+    if parsed_from is None or parsed_until is None:
+        return None, None, "Geef geldige datums op in de notatie jjjj-mm-dd."
+    if parsed_until < parsed_from:
+        return None, None, "De tot-datum mag niet voor de vanaf-datum liggen."
+    return parsed_from.isoformat(), parsed_until.isoformat(), None
+
+
 def _parse_not_lendable(form):
     """Leest de niet-uitleenbaar-velden uit een formulier. Geeft een
     tuple (flag, reden, vanaf, t/m, foutmelding) terug."""
@@ -1348,18 +1362,9 @@ def loans():
                 tool = get_tool(tool_id)
                 visible = get_visible_tools(friend["id"])
                 note = request.form.get("note", "").strip()
-                date_from = request.form.get("date_from", "").strip()
-                date_until = request.form.get("date_until", "").strip()
-                if not date_from or not date_until:
-                    flash(
-                        "Geef een vanaf- en tot-datum op voor het leenverzoek.",
-                        "error",
-                    )
-                elif date_until < date_from:
-                    flash(
-                        "De tot-datum mag niet voor de vanaf-datum liggen.",
-                        "error",
-                    )
+                date_from, date_until, date_error = _parse_loan_period(request.form)
+                if date_error:
+                    flash(date_error, "error")
                 elif tool and tool["owner_id"] == friend["id"]:
                     flash("Je kunt niet je eigen gereedschap lenen.", "error")
                 elif tool and not any(
