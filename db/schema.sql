@@ -96,15 +96,57 @@ CREATE TABLE IF NOT EXISTS notifications (
     FOREIGN KEY (friend_id) REFERENCES friends(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS conversations (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_low_id INT NOT NULL,
+    user_high_id INT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    last_message_at TIMESTAMP NULL DEFAULT NULL,
+    UNIQUE KEY uq_conversation_pair (user_low_id, user_high_id),
+    KEY idx_conversation_last_message (last_message_at),
+    CONSTRAINT chk_conversation_pair CHECK (user_low_id <= user_high_id),
+    FOREIGN KEY (user_low_id) REFERENCES friends(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_high_id) REFERENCES friends(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS conversation_participants (
+    conversation_id INT NOT NULL,
+    friend_id INT NOT NULL,
+    archived_at TIMESTAMP NULL DEFAULT NULL,
+    last_read_message_id INT NULL DEFAULT NULL,
+    cleared_before_id INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (conversation_id, friend_id),
+    KEY idx_participant_friend (friend_id, archived_at),
+    FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
+    FOREIGN KEY (friend_id) REFERENCES friends(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS messages (
     id INT AUTO_INCREMENT PRIMARY KEY,
+    conversation_id INT NOT NULL,
     sender_id INT NOT NULL,
     recipient_id INT NOT NULL,
     body TEXT NOT NULL,
+    reply_to_id INT NULL DEFAULT NULL,
+    quoted_text TEXT NULL,
     is_read TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_messages_conversation (conversation_id, id),
+    CONSTRAINT fk_messages_conversation FOREIGN KEY (conversation_id)
+        REFERENCES conversations(id) ON DELETE CASCADE,
+    CONSTRAINT fk_messages_reply FOREIGN KEY (reply_to_id)
+        REFERENCES messages(id) ON DELETE SET NULL,
     FOREIGN KEY (sender_id) REFERENCES friends(id) ON DELETE CASCADE,
     FOREIGN KEY (recipient_id) REFERENCES friends(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS message_deletions (
+    message_id INT NOT NULL,
+    friend_id INT NOT NULL,
+    deleted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (message_id, friend_id),
+    FOREIGN KEY (message_id) REFERENCES messages(id) ON DELETE CASCADE,
+    FOREIGN KEY (friend_id) REFERENCES friends(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS settings (

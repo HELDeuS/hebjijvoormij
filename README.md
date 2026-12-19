@@ -75,8 +75,16 @@ meldingen en berichten.
   e-mail gestuurd; mislukte verzending breekt de app nooit.
 
 ### Berichten
-- Gebruikers sturen berichten naar kringgenoten (de beheerder naar
-  iedereen), met inbox, verzonden items en gelezen-markeren.
+- Responsieve 1-op-1-gesprekken met actieve kringgenoten (de beheerder
+  naar iedereen), met zoeken, ongelezen-tellers en leesstatus.
+- Volledige gesprekshistorie in pagina's, met navigatie tussen oudere
+  en nieuwste berichten.
+- Inline reageren met een klikbaar citaat en quoten met een vaste
+  tekstmomentopname.
+- Archiveren, bericht verwijderen en gesprek leegmaken per gebruiker;
+  de andere deelnemer behoudt zijn eigen weergave.
+- Bestaande historie blijft leesbaar; nieuw versturen vereist nog een
+  gedeelde kring of beheerdersrecht.
 
 ### Vriendenkringen
 - Iedereen kan een kring aanmaken en wordt automatisch
@@ -529,7 +537,10 @@ Zie `db/schema.sql`. Belangrijk:
   (`date_from`, `date_until`) en notitie;
 - `tool_links` bevat de symmetrische combi-koppelingen;
 - `circles` en `circle_members` vormen de vriendenkringen;
-- `notifications` en `messages` bevatten de meldingen en berichten;
+- `notifications` bevat de meldingen; `conversations`,
+  `conversation_participants`, `messages` en `message_deletions` bevatten
+  gesprekken, deelnemersstatus, berichten en verwijderingen per gebruiker.
+  Bestaande berichten worden bij de migratie aan een gesprek gekoppeld;
 - `settings` bevat systeeminstellingen (bv. de standaard-datumnotatie);
 - de app voert het schema bij de eerste request uit met de gewone
   databasegebruiker en voegt ontbrekende kolommen automatisch toe

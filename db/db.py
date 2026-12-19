@@ -154,6 +154,140 @@ def _ensure_loan_date_constraints(db):
             db._execute(statement)
 
 
+def _migrate_messenger(db):
+    columns = {
+        row["COLUMN_NAME"]
+        for row in db._query(
+            "SELECT COLUMN_NAME FROM information_schema.COLUMNS "
+            "WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'messages'",
+            (DB_CONFIG["database"],),
+        )
+    }
+    for column, statement in {
+        "conversation_id": (
+            "ALTER TABLE messages ADD COLUMN conversation_id INT NULL DEFAULT NULL"
+        ),
+        "reply_to_id": (
+            "ALTER TABLE messages ADD COLUMN reply_to_id INT NULL DEFAULT NULL"
+        ),
+        "quoted_text": "ALTER TABLE messages ADD COLUMN quoted_text TEXT NULL",
+    }.items():
+        if column not in columns:
+            db._execute(statement)
+
+    db._execute(
+        """
+        INSERT INTO conversations (
+            user_low_id, user_high_id, created_at, last_message_at
+        )
+        SELECT LEAST(sender_id, recipient_id),
+               GREATEST(sender_id, recipient_id),
+               MIN(created_at), MAX(created_at)
+        FROM messages
+        GROUP BY LEAST(sender_id, recipient_id), GREATEST(sender_id, recipient_id)
+        ON DUPLICATE KEY UPDATE user_low_id = VALUES(user_low_id)
+        """
+    )
+    db._execute(
+        """
+        INSERT INTO conversation_participants (conversation_id, friend_id)
+        SELECT id, user_low_id FROM conversations
+        ON DUPLICATE KEY UPDATE friend_id = VALUES(friend_id)
+        """
+    )
+    db._execute(
+        """
+        INSERT INTO conversation_participants (conversation_id, friend_id)
+        SELECT id, user_high_id FROM conversations
+        ON DUPLICATE KEY UPDATE friend_id = VALUES(friend_id)
+        """
+    )
+    db._execute(
+        """
+        UPDATE messages m
+        JOIN conversations c
+          ON c.user_low_id = LEAST(m.sender_id, m.recipient_id)
+         AND c.user_high_id = GREATEST(m.sender_id, m.recipient_id)
+        SET m.conversation_id = c.id
+        WHERE m.conversation_id IS NULL OR m.conversation_id <> c.id
+        """
+    )
+    db._execute(
+        """
+        UPDATE conversations c
+        JOIN (
+            SELECT conversation_id,
+                   MIN(created_at) AS first_message_at,
+                   MAX(created_at) AS last_message_at
+            FROM messages
+            WHERE conversation_id IS NOT NULL
+            GROUP BY conversation_id
+        ) message_times ON message_times.conversation_id = c.id
+        SET c.created_at = message_times.first_message_at,
+            c.last_message_at = message_times.last_message_at
+        """
+    )
+    db._execute(
+        """
+        UPDATE conversation_participants cp
+        JOIN (
+            SELECT conversation_id, recipient_id AS friend_id,
+                   MAX(id) AS last_read_message_id
+            FROM messages
+            WHERE is_read = 1 AND conversation_id IS NOT NULL
+            GROUP BY conversation_id, recipient_id
+        ) read_state
+          ON read_state.conversation_id = cp.conversation_id
+         AND read_state.friend_id = cp.friend_id
+        SET cp.last_read_message_id = GREATEST(
+            COALESCE(cp.last_read_message_id, 0), read_state.last_read_message_id
+        )
+        """
+    )
+
+    constraints = {
+        row["CONSTRAINT_NAME"]
+        for row in db._query(
+            "SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS "
+            "WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'messages'",
+            (DB_CONFIG["database"],),
+        )
+    }
+    for name, statement in {
+        "fk_messages_conversation": (
+            "ALTER TABLE messages ADD CONSTRAINT fk_messages_conversation "
+            "FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE"
+        ),
+        "fk_messages_reply": (
+            "ALTER TABLE messages ADD CONSTRAINT fk_messages_reply "
+            "FOREIGN KEY (reply_to_id) REFERENCES messages(id) ON DELETE SET NULL"
+        ),
+    }.items():
+        if name not in constraints:
+            db._execute(statement)
+    indexes = {
+        row["INDEX_NAME"]
+        for row in db._query(
+            "SELECT DISTINCT INDEX_NAME FROM information_schema.STATISTICS "
+            "WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'messages'",
+            (DB_CONFIG["database"],),
+        )
+    }
+    if "idx_messages_conversation" not in indexes:
+        db._execute(
+            "ALTER TABLE messages ADD INDEX idx_messages_conversation "
+            "(conversation_id, id)"
+        )
+    nullable = db._query(
+        "SELECT IS_NULLABLE FROM information_schema.COLUMNS "
+        "WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'messages' "
+        "AND COLUMN_NAME = 'conversation_id'",
+        (DB_CONFIG["database"],),
+    )
+    if nullable and nullable[0]["IS_NULLABLE"] == "YES":
+        db._execute("ALTER TABLE messages MODIFY conversation_id INT NOT NULL")
+
+
 def ensure_schema():
     """Zet het databaseschema recht met de gewone app-gebruiker (die alle
     rechten heeft op de database): voert schema.sql uit en voegt ontbrekende
@@ -246,6 +380,7 @@ def ensure_schema():
         for column, statement in tool_migrations.items():
             if column not in tool_columns:
                 db._execute(statement)
+        _migrate_messenger(db)
 
 
 def get_friends():
@@ -720,50 +855,380 @@ def create_overdue_reminders():
         return created
 
 
-def send_message(sender_id, recipient_id, body):
-    with Database() as db:
+def _get_or_create_conversation(db, sender_id, recipient_id):
+    user_low_id, user_high_id = sorted((sender_id, recipient_id))
+    db._execute(
+        "INSERT INTO conversations (user_low_id, user_high_id) VALUES (%s, %s) "
+        "ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)",
+        (user_low_id, user_high_id),
+    )
+    row = db._query(
+        "SELECT id FROM conversations WHERE user_low_id = %s AND user_high_id = %s",
+        (user_low_id, user_high_id),
+    )[0]
+    conversation_id = row["id"]
+    for friend_id in {user_low_id, user_high_id}:
         db._execute(
-            "INSERT INTO messages (sender_id, recipient_id, body) "
-            "VALUES (%s, %s, %s)",
-            (sender_id, recipient_id, body),
+            "INSERT INTO conversation_participants (conversation_id, friend_id) "
+            "VALUES (%s, %s) ON DUPLICATE KEY UPDATE friend_id = VALUES(friend_id)",
+            (conversation_id, friend_id),
         )
+    return conversation_id
 
 
-def get_inbox(friend_id):
+def send_message(
+    sender_id,
+    recipient_id,
+    body,
+    reply_to_id=None,
+    quote_message_id=None,
+    conversation_id=None,
+):
+    body = body.strip()
+    if not body:
+        raise ValueError("Schrijf een bericht voordat je het verstuurt.")
+    if sender_id == recipient_id:
+        raise ValueError("Je kunt geen bericht naar jezelf sturen.")
+    if reply_to_id and quote_message_id:
+        raise ValueError("Kies reageren of quoten, niet beide.")
+
+    user_low_id, user_high_id = sorted((sender_id, recipient_id))
+    with Database() as db:
+        if conversation_id is None:
+            if reply_to_id or quote_message_id:
+                raise ValueError("Reageren kan alleen binnen een bestaand gesprek.")
+            conversation_id = _get_or_create_conversation(db, sender_id, recipient_id)
+        else:
+            conversation = db._query(
+                "SELECT id FROM conversations "
+                "WHERE id = %s AND user_low_id = %s AND user_high_id = %s",
+                (conversation_id, user_low_id, user_high_id),
+            )
+            if not conversation:
+                raise ValueError("Dit gesprek bestaat niet voor deze gebruikers.")
+
+        quoted_text = None
+        if reply_to_id or quote_message_id:
+            source_id = reply_to_id or quote_message_id
+            source = db._query(
+                """
+                SELECT m.id, m.body
+                FROM messages m
+                JOIN conversation_participants cp
+                  ON cp.conversation_id = m.conversation_id AND cp.friend_id = %s
+                WHERE m.id = %s
+                  AND m.conversation_id = %s
+                  AND m.id > cp.cleared_before_id
+                  AND NOT EXISTS (
+                      SELECT 1 FROM message_deletions md
+                      WHERE md.message_id = m.id AND md.friend_id = cp.friend_id
+                  )
+                """,
+                (sender_id, source_id, conversation_id),
+            )
+            if not source:
+                raise ValueError("Het oorspronkelijke bericht bestaat niet in dit gesprek.")
+            if quote_message_id:
+                quoted_text = source[0]["body"]
+
+        message_id = db._execute(
+            "INSERT INTO messages ("
+            "conversation_id, sender_id, recipient_id, body, reply_to_id, quoted_text"
+            ") VALUES (%s, %s, %s, %s, %s, %s)",
+            (
+                conversation_id,
+                sender_id,
+                recipient_id,
+                body,
+                reply_to_id,
+                quoted_text,
+            ),
+        )
+        db._execute(
+            "UPDATE conversations SET last_message_at = NOW() WHERE id = %s",
+            (conversation_id,),
+        )
+        return {"id": message_id, "conversation_id": conversation_id}
+
+
+def get_conversation(friend_id, conversation_id):
+    with Database() as db:
+        rows = db._query(
+            """
+            SELECT c.*, cp.archived_at, cp.last_read_message_id, cp.cleared_before_id,
+                   f.id AS other_id, f.name AS other_name, f.email AS other_email,
+                   f.status AS other_status
+            FROM conversations c
+            JOIN conversation_participants cp
+              ON cp.conversation_id = c.id AND cp.friend_id = %s
+            JOIN conversation_participants other
+              ON other.conversation_id = c.id AND other.friend_id <> %s
+            JOIN friends f ON f.id = other.friend_id
+            WHERE c.id = %s
+            """,
+            (friend_id, friend_id, conversation_id),
+        )
+        return rows[0] if rows else None
+
+
+def get_conversations(friend_id, archived=False, query=""):
+    archive_clause = (
+        "cp.archived_at IS NOT NULL" if archived else "cp.archived_at IS NULL"
+    )
+    search_clause = ""
+    params = [friend_id, friend_id]
+    if query:
+        like = f"%{query}%"
+        search_clause = """
+            AND (
+                f.name LIKE %s
+                OR EXISTS (
+                    SELECT 1 FROM messages sm
+                    WHERE sm.conversation_id = c.id
+                      AND sm.id > cp.cleared_before_id
+                      AND sm.body LIKE %s
+                      AND NOT EXISTS (
+                          SELECT 1 FROM message_deletions sd
+                          WHERE sd.message_id = sm.id AND sd.friend_id = cp.friend_id
+                      )
+                )
+            )
+        """
+        params.extend((like, like))
     with Database() as db:
         return db._query(
-            """
-            SELECT m.*, f.name AS sender_name, f.email AS sender_email
-            FROM messages m
-            JOIN friends f ON f.id = m.sender_id
-            WHERE m.recipient_id = %s
-            ORDER BY m.created_at DESC LIMIT 50
+            f"""
+            SELECT c.id, c.created_at, c.last_message_at, cp.archived_at,
+                   f.id AS other_id, f.name AS other_name, f.email AS other_email,
+                   (
+                       SELECT m.body FROM messages m
+                       WHERE m.conversation_id = c.id
+                         AND m.id > cp.cleared_before_id
+                         AND NOT EXISTS (
+                             SELECT 1 FROM message_deletions md
+                             WHERE md.message_id = m.id AND md.friend_id = cp.friend_id
+                         )
+                       ORDER BY m.id DESC LIMIT 1
+                   ) AS last_message_body,
+                   (
+                       SELECT m.sender_id FROM messages m
+                       WHERE m.conversation_id = c.id
+                         AND m.id > cp.cleared_before_id
+                         AND NOT EXISTS (
+                             SELECT 1 FROM message_deletions md
+                             WHERE md.message_id = m.id AND md.friend_id = cp.friend_id
+                         )
+                       ORDER BY m.id DESC LIMIT 1
+                   ) AS last_message_sender_id,
+                   (
+                       SELECT m.created_at FROM messages m
+                       WHERE m.conversation_id = c.id
+                         AND m.id > cp.cleared_before_id
+                         AND NOT EXISTS (
+                             SELECT 1 FROM message_deletions md
+                             WHERE md.message_id = m.id AND md.friend_id = cp.friend_id
+                         )
+                       ORDER BY m.id DESC LIMIT 1
+                   ) AS last_message_created_at,
+                   (
+                       SELECT COUNT(*) FROM messages m
+                       WHERE m.conversation_id = c.id
+                         AND m.sender_id <> cp.friend_id
+                         AND m.id > cp.cleared_before_id
+                         AND m.id > COALESCE(cp.last_read_message_id, 0)
+                         AND NOT EXISTS (
+                             SELECT 1 FROM message_deletions md
+                             WHERE md.message_id = m.id AND md.friend_id = cp.friend_id
+                         )
+                   ) AS unread_count
+            FROM conversation_participants cp
+            JOIN conversations c ON c.id = cp.conversation_id
+            JOIN conversation_participants other
+              ON other.conversation_id = c.id AND other.friend_id <> %s
+            JOIN friends f ON f.id = other.friend_id
+            WHERE cp.friend_id = %s
+              AND {archive_clause}
+              {search_clause}
+            ORDER BY COALESCE(c.last_message_at, c.created_at) DESC, c.id DESC
             """,
-            (friend_id,),
+            tuple(params),
         )
 
 
-def get_sent_messages(friend_id):
+def get_conversation_messages(conversation_id, friend_id, before_id=None, limit=50):
+    limit = max(1, min(limit, 100))
     with Database() as db:
-        return db._query(
-            """
-            SELECT m.*, f.name AS recipient_name
-            FROM messages m
-            JOIN friends f ON f.id = m.recipient_id
-            WHERE m.sender_id = %s
-            ORDER BY m.created_at DESC LIMIT 50
-            """,
-            (friend_id,),
+        participant = db._query(
+            "SELECT 1 AS ok FROM conversation_participants "
+            "WHERE conversation_id = %s AND friend_id = %s",
+            (conversation_id, friend_id),
         )
+        if not participant:
+            return None
+        before_clause = "AND m.id < %s" if before_id else ""
+        params = [friend_id, conversation_id]
+        if before_id:
+            params.append(before_id)
+        params.append(limit + 1)
+        rows = db._query(
+            f"""
+            SELECT m.*, sender.name AS sender_name,
+                   rm.body AS reply_body, rm.sender_id AS reply_sender_id,
+                   rs.name AS reply_sender_name,
+                   EXISTS (
+                       SELECT 1 FROM message_deletions rd
+                       WHERE rd.message_id = rm.id AND rd.friend_id = cp.friend_id
+                   ) AS reply_deleted
+            FROM messages m
+            JOIN conversation_participants cp
+              ON cp.conversation_id = m.conversation_id AND cp.friend_id = %s
+            JOIN friends sender ON sender.id = m.sender_id
+            LEFT JOIN messages rm ON rm.id = m.reply_to_id
+            LEFT JOIN friends rs ON rs.id = rm.sender_id
+            WHERE m.conversation_id = %s
+              AND m.id > cp.cleared_before_id
+              AND NOT EXISTS (
+                  SELECT 1 FROM message_deletions md
+                  WHERE md.message_id = m.id AND md.friend_id = cp.friend_id
+              )
+              {before_clause}
+            ORDER BY m.id DESC
+            LIMIT %s
+            """,
+            tuple(params),
+        )
+    has_earlier = len(rows) > limit
+    rows = rows[:limit]
+    rows.reverse()
+    return {
+        "messages": rows,
+        "has_earlier": has_earlier,
+        "earlier_before_id": rows[0]["id"] if has_earlier and rows else None,
+    }
 
 
-def mark_message_read(message_id, friend_id):
+def get_message_for_user(message_id, friend_id):
     with Database() as db:
+        rows = db._query(
+            """
+            SELECT m.*, sender.name AS sender_name
+            FROM messages m
+            JOIN conversation_participants cp
+              ON cp.conversation_id = m.conversation_id AND cp.friend_id = %s
+            JOIN friends sender ON sender.id = m.sender_id
+            WHERE m.id = %s
+              AND m.id > cp.cleared_before_id
+              AND NOT EXISTS (
+                  SELECT 1 FROM message_deletions md
+                  WHERE md.message_id = m.id AND md.friend_id = cp.friend_id
+              )
+            """,
+            (friend_id, message_id),
+        )
+        return rows[0] if rows else None
+
+
+def mark_conversation_read(conversation_id, friend_id):
+    with Database() as db:
+        rows = db._query(
+            """
+            SELECT MAX(m.id) AS max_id
+            FROM messages m
+            JOIN conversation_participants cp
+              ON cp.conversation_id = m.conversation_id AND cp.friend_id = %s
+            WHERE m.conversation_id = %s
+              AND m.sender_id <> cp.friend_id
+              AND m.id > cp.cleared_before_id
+              AND NOT EXISTS (
+                  SELECT 1 FROM message_deletions md
+                  WHERE md.message_id = m.id AND md.friend_id = cp.friend_id
+              )
+            """,
+            (friend_id, conversation_id),
+        )
+        max_id = rows[0]["max_id"]
+        if max_id is None:
+            return
+        db._execute(
+            "UPDATE conversation_participants SET last_read_message_id = %s "
+            "WHERE conversation_id = %s AND friend_id = %s "
+            "AND COALESCE(last_read_message_id, 0) < %s",
+            (max_id, conversation_id, friend_id, max_id),
+        )
         db._execute(
             "UPDATE messages SET is_read = 1 "
-            "WHERE id = %s AND recipient_id = %s",
+            "WHERE conversation_id = %s AND recipient_id = %s AND id <= %s",
+            (conversation_id, friend_id, max_id),
+        )
+
+
+def set_conversation_archived(conversation_id, friend_id, archived):
+    with Database() as db:
+        participant = db._query(
+            "SELECT 1 AS ok FROM conversation_participants "
+            "WHERE conversation_id = %s AND friend_id = %s",
+            (conversation_id, friend_id),
+        )
+        if not participant:
+            return False
+        if archived:
+            db._execute(
+                "UPDATE conversation_participants SET archived_at = NOW() "
+                "WHERE conversation_id = %s AND friend_id = %s",
+                (conversation_id, friend_id),
+            )
+        else:
+            db._execute(
+                "UPDATE conversation_participants SET archived_at = NULL "
+                "WHERE conversation_id = %s AND friend_id = %s",
+                (conversation_id, friend_id),
+            )
+        return True
+
+
+def delete_message(message_id, friend_id):
+    with Database() as db:
+        message = db._query(
+            """
+            SELECT m.id FROM messages m
+            JOIN conversation_participants cp
+              ON cp.conversation_id = m.conversation_id AND cp.friend_id = %s
+            WHERE m.id = %s AND m.id > cp.cleared_before_id
+            """,
+            (friend_id, message_id),
+        )
+        if not message:
+            return False
+        db._execute(
+            "INSERT INTO message_deletions (message_id, friend_id) VALUES (%s, %s) "
+            "ON DUPLICATE KEY UPDATE deleted_at = VALUES(deleted_at)",
             (message_id, friend_id),
         )
+        return True
+
+
+def clear_conversation(conversation_id, friend_id):
+    with Database() as db:
+        participant = db._query(
+            "SELECT 1 AS ok FROM conversation_participants "
+            "WHERE conversation_id = %s AND friend_id = %s",
+            (conversation_id, friend_id),
+        )
+        if not participant:
+            return False
+        row = db._query(
+            "SELECT COALESCE(MAX(id), 0) AS max_id FROM messages "
+            "WHERE conversation_id = %s",
+            (conversation_id,),
+        )[0]
+        max_id = row["max_id"]
+        db._execute(
+            "UPDATE conversation_participants "
+            "SET cleared_before_id = %s, last_read_message_id = %s "
+            "WHERE conversation_id = %s AND friend_id = %s",
+            (max_id, max_id, conversation_id, friend_id),
+        )
+        return True
 
 
 def approve_loan(loan_id):

@@ -26,12 +26,14 @@ from db.db import (
     add_tool_link,
     approve_friend,
     approve_loan,
+    clear_conversation,
     create_circle,
     create_loan_request,
     create_notification,
     create_overdue_reminders,
     delete_circle,
     delete_friend,
+    delete_message,
     delete_tool,
     ensure_admin,
     ensure_schema,
@@ -40,6 +42,9 @@ from db.db import (
     get_circle_stats,
     get_circles,
     get_combi_suggestions,
+    get_conversation,
+    get_conversation_messages,
+    get_conversations,
     get_distinct_values,
     get_active_loan,
     get_friend,
@@ -49,22 +54,22 @@ from db.db import (
     get_friend_tools,
     get_friend_transactions,
     get_global_stats,
-    get_inbox,
     get_setting,
     get_linked_tools_map,
     get_loan,
+    get_message_for_user,
     get_notifications,
     get_overview,
-    get_sent_messages,
     get_scoped_loans,
     get_tool,
     get_tools,
     get_unread_notification_count,
+    get_visible_friend_ids,
     get_visible_tools,
     init_db,
     is_circle_admin,
     mark_all_notifications_read,
-    mark_message_read,
+    mark_conversation_read,
     mark_notification_read,
     register_friend,
     remove_circle_member,
@@ -74,6 +79,7 @@ from db.db import (
     reject_loan,
     return_loan,
     send_message,
+    set_conversation_archived,
     set_friend_admin,
     set_friend_date_format,
     set_setting,
@@ -674,6 +680,40 @@ def notifications_read_all():
     return redirect(url_for("notifications"))
 
 
+def _message_contacts(friend):
+    contacts = [
+        f
+        for f in get_friends()
+        if f["id"] != friend["id"] and f.get("status", "actief") == "actief"
+    ]
+    if friend["is_admin"]:
+        return contacts
+    visible_ids = get_visible_friend_ids(friend["id"])
+    return [f for f in contacts if f["id"] in visible_ids]
+
+
+def _can_send_message(friend, recipient):
+    if (
+        not recipient
+        or recipient["id"] == friend["id"]
+        or recipient.get("status", "actief") != "actief"
+    ):
+        return False
+    return bool(
+        friend["is_admin"]
+        or recipient["id"] in get_visible_friend_ids(friend["id"])
+    )
+
+
+def _messenger_context(friend, archived=False, query=""):
+    return {
+        "conversations": get_conversations(friend["id"], archived, query),
+        "contacts": _message_contacts(friend),
+        "archived": archived,
+        "query": query,
+    }
+
+
 @app.route("/messages", methods=["GET", "POST"])
 @login_required
 def messages():
@@ -682,50 +722,192 @@ def messages():
         recipient_id = request.form.get("recipient_id", type=int)
         body = request.form.get("body", "").strip()
         recipient = get_friend(recipient_id) if recipient_id else None
-        visible_ids = {me["id"]} | {
-            t["owner_id"] for t in get_visible_tools(me["id"])
-        }
         if not recipient or not body:
             flash("Kies een ontvanger en schrijf een bericht.", "error")
-        elif recipient["id"] not in visible_ids and not me["is_admin"]:
+        elif not _can_send_message(me, recipient):
             flash(
-                "Je kunt alleen berichten sturen naar vrienden met wie je "
-                "een kring deelt.",
+                "Je kunt alleen berichten sturen naar actieve vrienden met wie "
+                "je een kring deelt.",
                 "error",
             )
         else:
-            send_message(me["id"], recipient_id, body)
-            _notify(
-                recipient_id,
-                "bericht",
-                f"Je hebt een nieuw bericht van {me['name']}.",
-                "/messages",
-            )
-            flash(f"Bericht naar {recipient['name']} verstuurd.", "success")
+            try:
+                result = send_message(me["id"], recipient_id, body)
+            except ValueError as exc:
+                flash(str(exc), "error")
+            else:
+                _notify(
+                    recipient_id,
+                    "bericht",
+                    f"Je hebt een nieuw bericht van {me['name']}.",
+                    url_for(
+                        "conversation_view",
+                        conversation_id=result["conversation_id"],
+                    ),
+                )
+                flash(f"Bericht naar {recipient['name']} verstuurd.", "success")
+                return redirect(
+                    url_for(
+                        "conversation_view",
+                        conversation_id=result["conversation_id"],
+                    )
+                )
         return redirect(url_for("messages"))
-    visible_ids = {me["id"]} | {
-        t["owner_id"] for t in get_visible_tools(me["id"])
-    }
-    contacts = [
-        f
-        for f in get_friends()
-        if f["id"] in visible_ids and f["id"] != me["id"]
-    ]
-    if me["is_admin"]:
-        contacts = [f for f in get_friends() if f["id"] != me["id"]]
+
+    archived = request.args.get("archive") == "1"
+    query = request.args.get("q", "").strip()
     return render_template(
         "messages.html",
-        inbox=get_inbox(me["id"]),
-        sent=get_sent_messages(me["id"]),
-        contacts=contacts,
+        active_conversation=None,
+        history=[],
+        before_id=None,
+        has_earlier=False,
+        earlier_before_id=None,
+        reply_message=None,
+        quote_message=None,
+        **_messenger_context(me, archived, query),
     )
+
+
+@app.route("/messages/<int:conversation_id>")
+@login_required
+def conversation_view(conversation_id):
+    me = g.friend
+    active = get_conversation(me["id"], conversation_id)
+    if not active:
+        abort(404)
+    mark_conversation_read(conversation_id, me["id"])
+    archived = bool(active["archived_at"])
+    query = request.args.get("q", "").strip()
+    before_id = request.args.get("before", type=int)
+    page = get_conversation_messages(
+        conversation_id,
+        me["id"],
+        before_id=before_id,
+    )
+    if page is None:
+        abort(404)
+
+    reply_to_id = request.args.get("reply_to", type=int)
+    quote_message_id = request.args.get("quote", type=int)
+    if reply_to_id and quote_message_id:
+        flash("Kies reageren of quoten, niet beide.", "error")
+        return redirect(url_for("conversation_view", conversation_id=conversation_id))
+    reply_message = None
+    quote_message = None
+    context_id = reply_to_id or quote_message_id
+    if context_id:
+        context = get_message_for_user(context_id, me["id"])
+        if not context or context["conversation_id"] != conversation_id:
+            flash("Het oorspronkelijke bericht bestaat niet in dit gesprek.", "error")
+            return redirect(url_for("conversation_view", conversation_id=conversation_id))
+        if reply_to_id:
+            reply_message = context
+        else:
+            quote_message = context
+
+    return render_template(
+        "messages.html",
+        active_conversation=active,
+        history=page["messages"],
+        before_id=before_id,
+        has_earlier=page["has_earlier"],
+        earlier_before_id=page["earlier_before_id"],
+        reply_message=reply_message,
+        quote_message=quote_message,
+        **_messenger_context(me, archived, query),
+    )
+
+
+@app.route("/messages/<int:conversation_id>/send", methods=["POST"])
+@login_required
+def conversation_send(conversation_id):
+    me = g.friend
+    active = get_conversation(me["id"], conversation_id)
+    if not active:
+        abort(404)
+    recipient = {
+        "id": active["other_id"],
+        "name": active["other_name"],
+        "status": active["other_status"],
+    }
+    if not _can_send_message(me, recipient):
+        flash("Je kunt nu geen nieuw bericht naar deze gebruiker sturen.", "error")
+        return redirect(url_for("conversation_view", conversation_id=conversation_id))
+
+    try:
+        send_message(
+            me["id"],
+            active["other_id"],
+            request.form.get("body", ""),
+            reply_to_id=request.form.get("reply_to_id", type=int),
+            quote_message_id=request.form.get("quote_message_id", type=int),
+            conversation_id=conversation_id,
+        )
+    except ValueError as exc:
+        flash(str(exc), "error")
+    else:
+        _notify(
+            active["other_id"],
+            "bericht",
+            f"Je hebt een nieuw bericht van {me['name']}.",
+            url_for("conversation_view", conversation_id=conversation_id),
+        )
+    return redirect(url_for("conversation_view", conversation_id=conversation_id))
+
+
+@app.route("/messages/<int:conversation_id>/archive", methods=["POST"])
+@login_required
+def conversation_archive(conversation_id):
+    me = g.friend
+    if not get_conversation(me["id"], conversation_id):
+        abort(404)
+    archived = request.form.get("archive") == "1"
+    if not set_conversation_archived(conversation_id, me["id"], archived):
+        abort(404)
+    flash(
+        "Gesprek gearchiveerd." if archived else "Gesprek gedearchiveerd.",
+        "success",
+    )
+    return redirect(url_for("messages", archive=0 if archived else 1))
+
+
+@app.route("/messages/<int:conversation_id>/clear", methods=["POST"])
+@login_required
+def conversation_clear(conversation_id):
+    me = g.friend
+    if not get_conversation(me["id"], conversation_id):
+        abort(404)
+    if not clear_conversation(conversation_id, me["id"]):
+        abort(404)
+    flash("De gespreksgeschiedenis is voor jou geleegd.", "success")
+    return redirect(url_for("conversation_view", conversation_id=conversation_id))
+
+
+@app.route("/messages/<int:message_id>/delete", methods=["POST"])
+@login_required
+def message_delete(message_id):
+    me = g.friend
+    message = get_message_for_user(message_id, me["id"])
+    if not message:
+        abort(404)
+    conversation_id = message["conversation_id"]
+    if not delete_message(message_id, me["id"]):
+        abort(404)
+    flash("Bericht voor jou verwijderd.", "success")
+    return redirect(url_for("conversation_view", conversation_id=conversation_id))
 
 
 @app.route("/messages/<int:message_id>/read", methods=["POST"])
 @login_required
 def message_read(message_id):
-    mark_message_read(message_id, g.friend["id"])
-    return redirect(url_for("messages"))
+    me = g.friend
+    message = get_message_for_user(message_id, me["id"])
+    if not message:
+        abort(404)
+    conversation_id = message["conversation_id"]
+    mark_conversation_read(conversation_id, me["id"])
+    return redirect(url_for("conversation_view", conversation_id=conversation_id))
 
 
 @app.route("/circles/<int:circle_id>/tools")

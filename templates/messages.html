@@ -1,76 +1,172 @@
 {% extends "base.html" %}
 {% block title %}Berichten - hebjijvoormij{% endblock %}
 {% block content %}
-<section>
-    <h2>Nieuw bericht</h2>
-    {% if contacts %}
-    <form method="post">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <label>Aan
-            <select name="recipient_id" required>
-                <option value="">— kies een vriend —</option>
-                {% for c in contacts %}
-                <option value="{{ c.id }}">{{ c.name }} ({{ c.email }})</option>
-                {% endfor %}
-            </select>
-        </label>
-        <label>Bericht <textarea name="body" rows="3" required></textarea></label>
-        <button type="submit">Versturen</button>
-    </form>
-    {% else %}
-    <p>Je kunt alleen berichten sturen naar vrienden met wie je een kring deelt.</p>
-    {% endif %}
-</section>
-
-<section>
-    <h2>Ontvangen</h2>
-    {% if inbox %}
-    <div class="table-scroll" role="region" aria-label="Tabel horizontaal schuiven" tabindex="0"><table>
-        <thead>
-            <tr><th>Van</th><th>Bericht</th><th>Datum</th><th></th></tr>
-        </thead>
-        <tbody>
-            {% for m in inbox %}
-            <tr class="{{ 'notif-unread' if not m.is_read else 'notif-read' }}">
-                <td>{{ m.sender_name }}</td>
-                <td>{{ m.body }}</td>
-                <td>{{ m.created_at | fmt_date }} {{ m.created_at.strftime("%H:%M") }}</td>
-                <td>
-                    {% if not m.is_read %}
-                    <form method="post" action="{{ url_for('message_read', message_id=m.id) }}" class="inline">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button type="submit" class="link-remove" title="Als gelezen markeren">✓</button>
-                    </form>
+<section class="messenger-section">
+<div class="messenger {{ 'has-active' if active_conversation else '' }}">
+    <aside class="conversation-sidebar">
+        <div class="conversation-sidebar-header">
+            <h2>Berichten</h2>
+            {% if contacts %}
+            <details class="new-conversation">
+                <summary class="button-link">Nieuw</summary>
+                <form method="post" action="{{ url_for('messages') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <label>Aan
+                        <select name="recipient_id" required>
+                            <option value="">— kies een vriend —</option>
+                            {% for contact in contacts %}
+                            <option value="{{ contact.id }}">{{ contact.name }} ({{ contact.email }})</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label>Bericht <textarea name="body" rows="3" required></textarea></label>
+                    <button type="submit">Versturen</button>
+                </form>
+            </details>
+            {% endif %}
+        </div>
+        <form method="get" action="{{ url_for('messages') }}" class="conversation-search">
+            {% if archived %}<input type="hidden" name="archive" value="1">{% endif %}
+            <input id="conversation-search" type="search" name="q" value="{{ query }}" placeholder="Zoeken…" aria-label="Gesprekken zoeken">
+            <button type="submit">Zoeken</button>
+        </form>
+        <div class="conversation-filters" aria-label="Gespreksfilters">
+            <a class="{{ 'active' if not archived else '' }}" href="{{ url_for('messages', q=query) }}">Actief</a>
+            <a class="{{ 'active' if archived else '' }}" href="{{ url_for('messages', archive=1, q=query) }}">Gearchiveerd</a>
+        </div>
+        <div class="conversation-list">
+            {% for conversation in conversations %}
+            <a href="{{ url_for('conversation_view', conversation_id=conversation.id) }}"
+               class="conversation-item {{ 'active' if active_conversation and active_conversation.id == conversation.id else '' }} {{ 'has-unread' if conversation.unread_count else '' }}"
+               {% if active_conversation and active_conversation.id == conversation.id %}aria-current="page"{% endif %}>
+                <span class="conversation-avatar" aria-hidden="true">{{ conversation.other_name[0]|upper }}</span>
+                <span class="conversation-copy">
+                    <strong>{{ conversation.other_name }}</strong>
+                    <span class="conversation-preview">
+                        {% if conversation.last_message_body %}
+                        {% if conversation.last_message_sender_id == friend.id %}Jij: {% endif %}{{ conversation.last_message_body|truncate(60) }}
+                        {% else %}
+                        Nog geen berichten
+                        {% endif %}
+                    </span>
+                </span>
+                <span class="conversation-meta">
+                    {% if conversation.last_message_created_at %}
+                    <time datetime="{{ conversation.last_message_created_at.isoformat() }}">{{ conversation.last_message_created_at.strftime('%H:%M') }}</time>
                     {% endif %}
-                </td>
-            </tr>
+                    {% if conversation.unread_count %}
+                    <span class="unread-badge" aria-label="{{ conversation.unread_count }} ongelezen berichten">{{ conversation.unread_count }}</span>
+                    {% endif %}
+                </span>
+            </a>
+            {% else %}
+            <p class="conversation-list-empty">{{ 'Geen gearchiveerde gesprekken.' if archived else 'Nog geen gesprekken.' }}</p>
             {% endfor %}
-        </tbody>
-    </table></div>
-    {% else %}
-    <p>Nog geen berichten ontvangen.</p>
-    {% endif %}
-</section>
+        </div>
+    </aside>
 
-<section>
-    <h2>Verzonden</h2>
-    {% if sent %}
-    <div class="table-scroll" role="region" aria-label="Tabel horizontaal schuiven" tabindex="0"><table>
-        <thead>
-            <tr><th>Aan</th><th>Bericht</th><th>Datum</th></tr>
-        </thead>
-        <tbody>
-            {% for m in sent %}
-            <tr>
-                <td>{{ m.recipient_name }}</td>
-                <td>{{ m.body }}</td>
-                <td>{{ m.created_at | fmt_date }} {{ m.created_at.strftime("%H:%M") }}</td>
-            </tr>
+    <div class="conversation-panel">
+        {% if active_conversation %}
+        <div class="conversation-header">
+            <a class="conversation-back" href="{{ url_for('messages', archive=1 if archived else 0, q=query) }}" aria-label="Terug naar gesprekken">←</a>
+            <div class="conversation-header-person">
+                <strong>{{ active_conversation.other_name }}</strong>
+                <span>{{ active_conversation.other_email }}</span>
+            </div>
+            <div class="conversation-header-actions">
+                <form method="post" action="{{ url_for('conversation_archive', conversation_id=active_conversation.id) }}" class="inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="archive" value="{{ 0 if archived else 1 }}">
+                    <button type="submit" class="secondary-button">{{ 'Dearchiveren' if archived else 'Archiveren' }}</button>
+                </form>
+                <form method="post" action="{{ url_for('conversation_clear', conversation_id=active_conversation.id) }}" class="inline"
+                      onsubmit="return confirm('De volledige geschiedenis voor jou verwijderen? De andere deelnemer behoudt zijn berichten.');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="link-remove">Leegmaken</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="message-history" id="message-history">
+            <div class="history-navigation">
+                {% if before_id %}
+                <a class="load-earlier" href="{{ url_for('conversation_view', conversation_id=active_conversation.id, q=query) }}">Nieuwste berichten</a>
+                {% endif %}
+                {% if has_earlier %}
+                <a class="load-earlier" href="{{ url_for('conversation_view', conversation_id=active_conversation.id, before=earlier_before_id, q=query) }}">Eerdere berichten laden</a>
+                {% endif %}
+            </div>
+            {% set day_namespace = namespace(current_day=None) %}
+            {% for message in history %}
+            {% set message_day = message.created_at.strftime('%Y-%m-%d') %}
+            {% if message_day != day_namespace.current_day %}
+            <div class="message-day"><span>{{ message.created_at | fmt_date }}</span></div>
+            {% set day_namespace.current_day = message_day %}
+            {% endif %}
+            <article id="message-{{ message.id }}" class="message-row {{ 'own' if message.sender_id == friend.id else 'other' }}">
+                <div class="message-bubble">
+                    {% if message.reply_to_id %}
+                    <a class="message-quote reply-quote" href="{{ url_for('conversation_view', conversation_id=active_conversation.id, before=message.reply_to_id + 1) }}#message-{{ message.reply_to_id }}">
+                        <strong>{{ message.reply_sender_name or 'Oorspronkelijk bericht' }}</strong>
+                        <span>{% if message.reply_deleted %}Origineel bericht door jou verwijderd.{% else %}{{ message.reply_body|truncate(160) }}{% endif %}</span>
+                    </a>
+                    {% endif %}
+                    {% if message.quoted_text %}
+                    <blockquote class="message-quote">{{ message.quoted_text }}</blockquote>
+                    {% endif %}
+                    <p class="message-body">{{ message.body }}</p>
+                    <div class="message-meta">
+                        <time datetime="{{ message.created_at.isoformat() }}">{{ message.created_at.strftime('%H:%M') }}</time>
+                        {% if message.sender_id == friend.id %}
+                        <span>{{ '✓✓ Gelezen' if message.is_read else '✓ Verzonden' }}</span>
+                        {% endif %}
+                    </div>
+                    <div class="message-actions">
+                        <a href="{{ url_for('conversation_view', conversation_id=active_conversation.id, reply_to=message.id) }}">Reageer</a>
+                        <a href="{{ url_for('conversation_view', conversation_id=active_conversation.id, quote=message.id) }}">Quote</a>
+                        <form method="post" action="{{ url_for('message_delete', message_id=message.id) }}" class="inline"
+                              onsubmit="return confirm('Dit bericht voor jou verwijderen?');">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="link-remove">Verwijder</button>
+                        </form>
+                    </div>
+                </div>
+            </article>
+            {% else %}
+            <div class="conversation-empty">
+                <p>Nog geen berichten in dit gesprek.</p>
+                <p>Stuur het eerste bericht via het veld hieronder.</p>
+            </div>
             {% endfor %}
-        </tbody>
-    </table></div>
-    {% else %}
-    <p>Nog geen berichten verstuurd.</p>
-    {% endif %}
+        </div>
+
+        <form method="post" action="{{ url_for('conversation_send', conversation_id=active_conversation.id) }}" class="message-composer">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if reply_message or quote_message %}
+            {% set context_message = reply_message or quote_message %}
+            <div class="composer-context">
+                <div>
+                    <strong>{{ 'Reageren op' if reply_message else 'Quote' }} {{ context_message.sender_name }}</strong>
+                    <p>{{ context_message.body|truncate(180) }}</p>
+                </div>
+                <a href="{{ url_for('conversation_view', conversation_id=active_conversation.id) }}" aria-label="Reactie annuleren">✕</a>
+            </div>
+            {% endif %}
+            {% if reply_message %}<input type="hidden" name="reply_to_id" value="{{ reply_message.id }}">{% endif %}
+            {% if quote_message %}<input type="hidden" name="quote_message_id" value="{{ quote_message.id }}">{% endif %}
+            <div class="composer-input-row">
+                <label class="sr-only" for="message-body">Bericht</label>
+                <textarea id="message-body" name="body" rows="2" required placeholder="Bericht typen…"></textarea>
+                <button type="submit" class="send-button">Versturen</button>
+            </div>
+        </form>
+        {% else %}
+        <div class="conversation-empty conversation-welcome">
+            <h2>Jouw berichten</h2>
+            <p>Kies een gesprek of start een nieuw gesprek.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
 </section>
 {% endblock %}
