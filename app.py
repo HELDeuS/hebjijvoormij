@@ -928,9 +928,16 @@ def message_read(message_id):
     return redirect(url_for("conversation_view", conversation_id=conversation_id))
 
 
-def _tools_page_context(tools_list, endpoint, route_params=None, query_params=None):
+def _tools_page_context(
+    tools_list,
+    endpoint,
+    route_params=None,
+    query_params=None,
+    toolbar_params=None,
+):
     route_params = dict(route_params or {})
     query_params = dict(query_params or {})
+    toolbar_params = dict(query_params if toolbar_params is None else toolbar_params)
     search = request.args.get("q", "").strip().lower()
     category_filter = request.args.get("category", "").strip()
     filtered_tools = [
@@ -1012,7 +1019,7 @@ def _tools_page_context(tools_list, endpoint, route_params=None, query_params=No
             **{**route_params, **query_params, "view": view},
         ),
         "toolbar_hidden": {
-            **query_params,
+            **toolbar_params,
             "view": view,
             "sort": sort,
             "dir": direction,
@@ -1033,16 +1040,26 @@ def circle_tools(circle_id):
         flash("Je bent geen lid van deze kring.", "error")
         return redirect(url_for("circles"))
     all_tools = get_tools()
-    tools_list = [t for t in all_tools if t["owner_id"] in member_ids]
+    hide_own = request.args.get("hide_own") == "1"
+    tools_list = [
+        t
+        for t in all_tools
+        if t["owner_id"] in member_ids
+        and not (hide_own and t["owner_id"] == me["id"])
+    ]
     context = _tools_page_context(
         tools_list,
         "circle_tools",
         route_params={"circle_id": circle_id},
+        query_params={"hide_own": "1"} if hide_own else {},
+        toolbar_params={},
     )
     return render_template(
         "circle_tools.html",
         circle=circle,
         categories=sorted({t["category"] for t in all_tools if t["category"]}),
+        show_hide_own=True,
+        hide_own=hide_own,
         **context,
     )
 

@@ -14,6 +14,12 @@
                 {% endfor %}
             </select>
         </label>
+        {% if show_hide_own %}
+        <label class="checkbox-label hide-own-filter">
+            <input type="checkbox" name="hide_own" value="1" {% if hide_own %}checked{% endif %} onchange="this.form.submit()">
+            <span>Eigen gereedschap verbergen</span>
+        </label>
+        {% endif %}
         <button type="submit">Zoeken</button>
         <a href="{{ clear_url }}" class="hint">Wissen</a>
     </form>

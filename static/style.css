@@ -288,6 +288,15 @@ html.dark .tool-detail-image { background: #262d31; }
 .tool-filter-form { align-items: flex-end; }
 .tool-filter-form label:first-child { flex: 1 1 280px; }
 .tool-filter-form input[type="search"] { width: 100%; }
+.tool-filter-form .hide-own-filter {
+    flex-direction: row;
+    align-items: center;
+    align-self: center;
+    gap: .45rem;
+    min-height: 44px;
+    color: var(--text);
+}
+.tool-filter-form .hide-own-filter input { min-width: 0; margin: 0; }
 .tool-toolbar-bottom {
     display: flex;
     flex-wrap: wrap;

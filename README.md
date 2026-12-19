@@ -104,7 +104,8 @@ meldingen en berichten.
   kringen.
 - **Kring-gereedschap**: alle gereedschap van een kring in één
   overzicht, met dezelfde kaart-/lijstweergave, sortering, zoek- en
-  filteropties als de catalogus.
+  filteropties als de catalogus. Met **Eigen gereedschap verbergen**
+  laat je alleen het gereedschap van de andere kringleden zien.
 
 ### Overzichten en statistieken
 - Openstaande uitleningen en verzoeken op de hoofdpagina, met

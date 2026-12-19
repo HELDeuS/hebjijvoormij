@@ -94,6 +94,28 @@ class ToolPageContextTests(unittest.TestCase):
         self.assertEqual(query_params(context["list_base"])["view"], ["list"])
         self.assertEqual(context["list_action"], "/circles/9/tools")
 
+    def test_hide_own_is_preserved_without_a_hidden_form_field(self):
+        with app_module.app.test_request_context(
+            "/circles/9/tools?view=list&hide_own=1"
+        ):
+            context = app_module._tools_page_context(
+                [make_tool(1)],
+                "circle_tools",
+                route_params={"circle_id": 9},
+                query_params={"hide_own": "1"},
+                toolbar_params={},
+            )
+
+        for url in (
+            context["cards_url"],
+            context["list_url"],
+            context["list_base"],
+            context["page_base"],
+            context["clear_url"],
+        ):
+            self.assertEqual(query_params(url)["hide_own"], ["1"])
+        self.assertNotIn("hide_own", context["toolbar_hidden"])
+
     def test_invalid_view_and_sort_fall_back(self):
         with app_module.app.test_request_context("/tools?view=other&sort=other&dir=other"):
             context = app_module._tools_page_context([make_tool(1)], "tools")
@@ -175,9 +197,24 @@ class LayoutNavigationTests(unittest.TestCase):
             "is_admin": 0,
             "date_format": "dmy",
         }
+        self.circle_tools = [
+            make_tool(1, name="Eigen boor"),
+            make_tool(2, owner_id=2, owner_name="Bob", name="Boor van Bob"),
+        ]
         self.patchers = [
             patch.object(app_module, "get_friend", return_value=self.friend),
             patch.object(app_module, "get_friends", return_value=[self.friend]),
+            patch.object(app_module, "get_tools", return_value=self.circle_tools),
+            patch.object(
+                app_module,
+                "get_circle",
+                return_value={"id": 9, "name": "Buren"},
+            ),
+            patch.object(
+                app_module,
+                "get_circle_members",
+                return_value=[{"friend_id": 1}, {"friend_id": 2}],
+            ),
             patch.object(app_module, "get_unread_notification_count", return_value=0),
             patch.object(app_module, "get_setting", return_value="dmy"),
             patch.object(app_module, "get_distinct_values", return_value=[]),
@@ -249,6 +286,36 @@ class LayoutNavigationTests(unittest.TestCase):
         response = self.client.get("/profile?tab=loans")
         self.assertIn("<h2>Mijn uitleningen</h2>", response.get_data(as_text=True))
         self.assertEqual(self.client.get("/mytools").status_code, 404)
+
+    def test_circle_view_can_hide_and_show_own_tools(self):
+        response = self.client.get("/circles/9/tools")
+        html = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Eigen boor", html)
+        self.assertIn("Boor van Bob", html)
+        self.assertIn("Eigen gereedschap verbergen", html)
+
+        response = self.client.get(
+            "/circles/9/tools?hide_own=1&q=boor&category=Elektra"
+            "&view=list&sort=brand&dir=desc"
+        )
+        html = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("Eigen boor", html)
+        self.assertIn("Boor van Bob", html)
+        self.assertIn("1 resultaat", html)
+        self.assertIn('class="tool-list"', html)
+        self.assertEqual(html.count('name="hide_own"'), 1)
+        self.assertIn('name="hide_own" value="1" checked', html)
+        self.assertIn("hide_own=1", html)
+
+        response = self.client.get("/circles/9/tools")
+        self.assertIn("Eigen boor", response.get_data(as_text=True))
+        response = self.client.get("/tools")
+        self.assertNotIn(
+            "Eigen gereedschap verbergen",
+            response.get_data(as_text=True),
+        )
 
     def test_public_cards_have_details_and_profile_cards_have_manage(self):
         tool = make_tool(1)
