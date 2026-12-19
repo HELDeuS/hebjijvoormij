@@ -90,7 +90,12 @@ from db.db import (
     update_friend,
     update_tool,
 )
-from images import download_image, upload_image
+from images import (
+    download_image,
+    image_search_query,
+    suggest_image,
+    upload_image,
+)
 from mail import send_email_async
 
 app = Flask(__name__)
@@ -1263,16 +1268,41 @@ def tools():
 @login_required
 def tool_new():
     me = g.friend
+
+    def render_form(suggestion=None):
+        return render_template(
+            "tool_new.html",
+            form=request.form if request.method == "POST" else {},
+            suggestion=suggestion,
+            categories=get_distinct_values("category"),
+            brands=get_distinct_values("brand"),
+        )
+
     if request.method == "POST":
         owner_id = request.form.get("owner_id", type=int)
         if not me["is_admin"]:
             owner_id = me["id"]
-        owner = get_friend(owner_id) if owner_id else None
         name = request.form.get("name", "").strip()
         description = request.form.get("description", "").strip()
         category = request.form.get("category", "").strip()
         brand = request.form.get("brand", "").strip()
         model = request.form.get("model", "").strip()
+        if request.form.get("action") == "suggest":
+            suggestion = None
+            if not brand or not model:
+                flash("Vul eerst merk en type in voor een plaatjesvoorstel.", "error")
+            else:
+                suggestion = suggest_image(image_search_query(name, brand, model))
+                if suggestion is None:
+                    flash(
+                        "Geen bruikbaar plaatje gevonden. De beeldservice is "
+                        "misschien tijdelijk niet beschikbaar; registreren zonder "
+                        "plaatje kan wel.",
+                        "warning",
+                    )
+            return render_form(suggestion)
+
+        owner = get_friend(owner_id) if owner_id else None
         if not owner or owner.get("status", "actief") != "actief":
             flash("Kies een actieve eigenaar.", "error")
             return redirect(url_for("tool_new"))
@@ -1293,12 +1323,31 @@ def tool_new():
             flash("Dit gereedschap bestaat al.", "error")
             return redirect(url_for("tool_new"))
         flash(f"Gereedschap '{name}' is geregistreerd.", "success")
+
+        suggested_url = request.form.get("suggested_image_url", "").strip()
+        suggested_query = request.form.get("suggested_query", "")
+        current_query = image_search_query(name, brand, model)
+        if request.form.get("use_suggested_image") == "1":
+            if suggested_query.casefold() != current_query.casefold():
+                flash(
+                    "Merk, type of soort is gewijzigd; het oude plaatjesvoorstel "
+                    "is niet overgenomen.",
+                    "warning",
+                )
+            elif suggested_url:
+                image_path = download_image(suggested_url, tool_id)
+                if image_path:
+                    set_tool_image(tool_id, image_path)
+                    flash("Het voorgestelde plaatje is toegevoegd.", "success")
+                else:
+                    flash(
+                        "Het gereedschap is geregistreerd, maar het voorgestelde "
+                        "plaatje kon niet worden opgeslagen. Je kunt later een "
+                        "ander plaatje toevoegen.",
+                        "warning",
+                    )
         return redirect(url_for("profile", tab="tools"))
-    return render_template(
-        "tool_new.html",
-        categories=get_distinct_values("category"),
-        brands=get_distinct_values("brand"),
-    )
+    return render_form()
 
 
 def _can_manage(tool):

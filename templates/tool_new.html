@@ -8,47 +8,77 @@
     </div>
     <form method="post" class="tool-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% set current_owner = form.get('owner_id', friend.id) %}
         <div class="form-grid">
             {% if friend and friend.is_admin %}
             <label>Eigenaar*
                 <select name="owner_id" required>
                     <option value="">— kies een vriend —</option>
                     {% for account in friends %}
-                    <option value="{{ account.id }}" {% if friend and friend.id == account.id %}selected{% endif %}>{{ account.name }} ({{ account.email }})</option>
+                    <option value="{{ account.id }}" {% if current_owner|string == account.id|string %}selected{% endif %}>{{ account.name }} ({{ account.email }})</option>
                     {% endfor %}
                 </select>
             </label>
             {% else %}
-            <input type="hidden" name="owner_id" value="{{ friend.id }}">
+            <input type="hidden" name="owner_id" value="{{ current_owner }}">
             {% endif %}
             <label>Soort gereedschap*
-                <input type="text" name="name" placeholder="bijv. accuboormachine" required>
+                <input type="text" name="name" value="{{ form.get('name', '') }}" maxlength="100" placeholder="bijv. accuboormachine" required>
             </label>
             <label>Merk
-                <input type="text" name="brand" list="brands" placeholder="bv. Bosch">
+                <input type="text" name="brand" value="{{ form.get('brand', '') }}" maxlength="100" list="brands" placeholder="bv. Bosch">
             </label>
             <label>Type
-                <input type="text" name="model" placeholder="bv. PSB 1800 LI-2">
+                <input type="text" name="model" value="{{ form.get('model', '') }}" maxlength="100" placeholder="bv. PSB 1800 LI-2">
             </label>
             <label>Categorie
-                <input type="text" name="category" list="categories" placeholder="bv. elektra, tuin, klussen">
+                <input type="text" name="category" value="{{ form.get('category', '') }}" maxlength="50" list="categories" placeholder="bv. elektra, tuin, klussen">
             </label>
             <label class="form-full">Omschrijving
-                <textarea name="description" rows="4" placeholder="Waarvoor is dit gereedschap geschikt?"></textarea>
+                <textarea name="description" rows="4" placeholder="Waarvoor is dit gereedschap geschikt?">{{ form.get('description', '') }}</textarea>
             </label>
+            <div class="form-full image-suggestion-search">
+                <button type="submit" name="action" value="suggest" class="secondary-button" formnovalidate>Plaatje suggereren</button>
+                <p class="hint">Vul merk en type in en zoek eenmalig via Openverse naar een afbeelding met CC0- of publiek-domeinlicentie.</p>
+            </div>
         </div>
+
+        {% if suggestion %}
+        <div class="image-suggestion">
+            <img src="{{ suggestion.preview_url }}" alt="Voorgesteld plaatje voor {{ form.get('brand', '') }} {{ form.get('model', '') }}" loading="lazy" referrerpolicy="no-referrer">
+            <div class="image-suggestion-body">
+                <h3>Plaatjesvoorstel</h3>
+                <p><strong>{{ suggestion.title }}</strong></p>
+                <p class="meta">
+                    {% if suggestion.creator %}{{ suggestion.creator }} · {% endif %}
+                    {{ suggestion.license }}{% if suggestion.license_version %} {{ suggestion.license_version }}{% endif %} · {{ suggestion.source }}
+                </p>
+                {% if suggestion.source_url %}
+                <p><a href="{{ suggestion.source_url }}" target="_blank" rel="noopener noreferrer">Controleer het origineel en de licentie</a></p>
+                {% endif %}
+                <label class="checkbox-label">
+                    <input type="checkbox" name="use_suggested_image" value="1">
+                    <span>Dit plaatje gebruiken bij registratie</span>
+                </label>
+                <input type="hidden" name="suggested_image_url" value="{{ suggestion.image_url }}">
+                <input type="hidden" name="suggested_query" value="{{ suggestion.query }}">
+                <p class="hint">Controleer of de afbeelding bij jouw gereedschap past. Openverse vermeldt de licentie, maar controleert de licentiestatus niet.</p>
+            </div>
+        </div>
+        {% endif %}
+
         <details class="form-advanced">
             <summary>Niet uitleenbaar instellen (optioneel)</summary>
             <div class="form-grid">
-                <label class="form-full checkbox-label"><input type="checkbox" name="not_lendable" value="1"> Niet uitleenbaar</label>
+                <label class="form-full checkbox-label"><input type="checkbox" name="not_lendable" value="1" {% if form.get('not_lendable') %}checked{% endif %}> Niet uitleenbaar</label>
                 <label class="form-full">Reden
-                    <input type="text" name="not_lendable_reason" placeholder="bv. in reparatie, zelf in gebruik">
+                    <input type="text" name="not_lendable_reason" value="{{ form.get('not_lendable_reason', '') }}" placeholder="bv. in reparatie, zelf in gebruik">
                 </label>
                 <label>Niet uitleenbaar vanaf
-                    <input type="date" name="not_lendable_from">
+                    <input type="date" name="not_lendable_from" value="{{ form.get('not_lendable_from', '') }}">
                 </label>
                 <label>Niet uitleenbaar t/m
-                    <input type="date" name="not_lendable_until">
+                    <input type="date" name="not_lendable_until" value="{{ form.get('not_lendable_until', '') }}">
                 </label>
             </div>
             <p class="hint">Binnen het datumbereik kan het gereedschap niet aangevraagd worden; laat de t/m-datum leeg voor een periode zonder einddatum.</p>
@@ -61,7 +91,7 @@
         </datalist>
         <div class="form-actions">
             <a href="{{ url_for('profile', tab='tools') }}" class="button-link secondary-button">Annuleren</a>
-            <button type="submit">Gereedschap registreren</button>
+            <button type="submit" name="action" value="register">Gereedschap registreren</button>
         </div>
     </form>
 </section>

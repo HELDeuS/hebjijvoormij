@@ -47,6 +47,14 @@ meldingen en berichten.
 - Plaatjes: uploaden (jpg, png, webp of gif, max. 5 MB) of een
   directe afbeeldings-URL; de app downloadt en bewaart de
   afbeelding op de server (met validatie op type en afmetingen).
+- **Plaatjesuggestie**: vul bij registratie merk en type in en kies
+  **Plaatje suggereren**. Openverse zoekt eenmalig naar CC0- of
+  publiek-domeinresultaten; de gebruiker controleert voorbeeld, bron en
+  licentie en accepteert het voorstel expliciet. Bij registratie wordt
+  de afbeelding met dezelfde validatie en SSRF-bescherming als een
+  handmatige URL lokaal opgeslagen. Een onbereikbare beeldservice of
+  mislukte download blokkeert de registratie niet. De anonieme API is
+  onderhevig aan de rate limits van Openverse.
 - Beheer gebeurt via **Beheer** op de kaarten in het eigen profiel en op de
   detailpagina (aanpassen, verwijderen, plaatje en combi-koppelingen); dit is
   alleen beschikbaar voor de eigenaar en de beheerder. Verwijderen is

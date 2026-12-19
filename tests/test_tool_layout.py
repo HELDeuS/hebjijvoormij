@@ -467,6 +467,19 @@ class ToolRegistrationTests(unittest.TestCase):
         data.update(overrides)
         return self.client.post("/profile/tools/new", data=data)
 
+    def suggestion(self, query="Bosch PSB Boormachine"):
+        return {
+            "query": query,
+            "image_url": "https://images.example.test/tool.jpg",
+            "preview_url": "https://images.example.test/thumb.jpg",
+            "title": "Bosch PSB",
+            "creator": "Alice",
+            "license": "CC0",
+            "license_version": "1.0",
+            "source": "flickr",
+            "source_url": "https://example.test/photo/1",
+        }
+
     def test_registration_page_and_catalog_are_separate(self):
         response = self.client.get("/profile/tools/new")
         self.assertEqual(response.status_code, 200)
@@ -534,6 +547,143 @@ class ToolRegistrationTests(unittest.TestCase):
             )
             self.assertEqual(response.status_code, 400)
             add_tool.assert_not_called()
+
+    def test_suggestion_requires_brand_model_and_csrf(self):
+        with patch.object(app_module, "suggest_image") as suggest:
+            response = self.post_new(action="suggest", brand="", model="")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn(
+                "Vul eerst merk en type in",
+                response.get_data(as_text=True),
+            )
+            response = self.client.post(
+                "/profile/tools/new",
+                data={"action": "suggest", "brand": "Bosch", "model": "PSB"},
+            )
+            self.assertEqual(response.status_code, 400)
+        suggest.assert_not_called()
+
+    def test_suggestion_preserves_form_and_shows_acceptance_fields(self):
+        with (
+            patch.object(
+                app_module,
+                "suggest_image",
+                return_value=self.suggestion(),
+            ) as suggest,
+            patch.object(app_module, "add_tool") as add_tool,
+        ):
+            response = self.post_new(
+                action="suggest",
+                description="Behouden omschrijving",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        suggest.assert_called_once_with("Bosch PSB Boormachine")
+        add_tool.assert_not_called()
+        html = response.get_data(as_text=True)
+        self.assertIn('value="Bosch"', html)
+        self.assertIn('value="PSB"', html)
+        self.assertIn("Behouden omschrijving</textarea>", html)
+        self.assertIn('src="https://images.example.test/thumb.jpg"', html)
+        self.assertIn("CC0 1.0", html)
+        self.assertIn("https://example.test/photo/1", html)
+        self.assertIn('name="use_suggested_image" value="1"', html)
+        self.assertIn('name="suggested_image_url"', html)
+        self.assertIn('value="Bosch PSB Boormachine"', html)
+
+    def test_no_suggestion_found_is_non_blocking(self):
+        with patch.object(app_module, "suggest_image", return_value=None):
+            response = self.post_new(action="suggest")
+
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn("Geen bruikbaar plaatje gevonden", html)
+        self.assertIn("Gereedschap registreren", html)
+
+    def test_accepted_suggestion_is_downloaded_after_registration(self):
+        with (
+            patch.object(app_module, "add_tool", return_value=42) as add_tool,
+            patch.object(
+                app_module,
+                "download_image",
+                return_value="tool_images/tool_42.jpg",
+            ) as download,
+            patch.object(app_module, "set_tool_image") as set_image,
+        ):
+            response = self.post_new(
+                action="register",
+                use_suggested_image="1",
+                suggested_image_url="https://images.example.test/tool.jpg",
+                suggested_query="Bosch PSB Boormachine",
+            )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.location.endswith("/profile?tab=tools"))
+        add_tool.assert_called_once()
+        download.assert_called_once_with("https://images.example.test/tool.jpg", 42)
+        set_image.assert_called_once_with(42, "tool_images/tool_42.jpg")
+
+    def test_changed_or_declined_suggestion_is_not_downloaded(self):
+        for overrides in (
+            {
+                "use_suggested_image": "1",
+                "suggested_image_url": "https://images.example.test/tool.jpg",
+                "suggested_query": "Makita DTW Boormachine",
+            },
+            {
+                "suggested_image_url": "https://images.example.test/tool.jpg",
+                "suggested_query": "Bosch PSB Boormachine",
+            },
+        ):
+            with self.subTest(overrides=overrides):
+                with (
+                    patch.object(app_module, "add_tool", return_value=42),
+                    patch.object(app_module, "download_image") as download,
+                    patch.object(app_module, "set_tool_image") as set_image,
+                ):
+                    response = self.post_new(action="register", **overrides)
+                self.assertEqual(response.status_code, 302)
+                download.assert_not_called()
+                set_image.assert_not_called()
+
+    def test_duplicate_tool_does_not_download_suggestion(self):
+        with (
+            patch.object(app_module, "add_tool", return_value=None),
+            patch.object(app_module, "download_image") as download,
+        ):
+            response = self.post_new(
+                action="register",
+                use_suggested_image="1",
+                suggested_image_url="https://images.example.test/tool.jpg",
+                suggested_query="Bosch PSB Boormachine",
+            )
+
+        self.assertTrue(response.location.endswith("/profile/tools/new"))
+        download.assert_not_called()
+
+    def test_failed_suggestion_download_does_not_block_registration(self):
+        with (
+            patch.object(app_module, "add_tool", return_value=42),
+            patch.object(app_module, "download_image", return_value=None),
+            patch.object(app_module, "set_tool_image") as set_image,
+        ):
+            response = self.post_new(
+                action="register",
+                use_suggested_image="1",
+                suggested_image_url="https://images.example.test/tool.jpg",
+                suggested_query="Bosch PSB Boormachine",
+            )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.location.endswith("/profile?tab=tools"))
+        set_image.assert_not_called()
+        with self.client.session_transaction() as session:
+            self.assertTrue(
+                any(
+                    category == "warning" and "kon niet worden opgeslagen" in message
+                    for category, message in session["_flashes"]
+                )
+            )
 
 
 if __name__ == "__main__":

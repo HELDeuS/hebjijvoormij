@@ -3,13 +3,16 @@ import ipaddress
 import os
 import re
 import socket
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import requests
 
 IMAGES_DIR = os.path.join(os.path.dirname(__file__), "static", "tool_images")
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 DOWNLOAD_TIMEOUT = 15
+IMAGE_SEARCH_TIMEOUT = 10
+OPENVERSE_IMAGES_URL = "https://api.openverse.org/v1/images/"
+
 
 def _log(message):
     """Logt direct naar stdout met flush, zodat regels meteen in
@@ -53,6 +56,82 @@ def _url_is_safe(image_url):
         ):
             return False
     return True
+
+
+def image_search_query(name, brand, model):
+    return " ".join(
+        part.strip() for part in (brand, model, name) if part and part.strip()
+    )
+
+
+def _clean_text(value, max_length=300):
+    if not isinstance(value, str):
+        return ""
+    value = value.strip()
+    return value if len(value) <= max_length else ""
+
+
+def _safe_public_url(value, https_only=False):
+    url = _clean_text(value, 2048)
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return ""
+    schemes = ("https",) if https_only else ("http", "https")
+    if parsed.scheme not in schemes or not parsed.hostname:
+        return ""
+    return url if _url_is_safe(url) else ""
+
+
+def suggest_image(query):
+    query = _clean_text(query, 500)
+    if not query:
+        return None
+    try:
+        response = requests.get(
+            OPENVERSE_IMAGES_URL,
+            params={"q": query, "license": "cc0,pdm", "page_size": 5},
+            headers={**HEADERS, "Accept": "application/json"},
+            timeout=IMAGE_SEARCH_TIMEOUT,
+            allow_redirects=False,
+        )
+        response.raise_for_status()
+        results = response.json().get("results", [])
+    except (requests.RequestException, ValueError, AttributeError) as exc:
+        _log(f"plaatjes: suggestie zoeken faalde ({type(exc).__name__})")
+        return None
+    if not isinstance(results, list):
+        return None
+
+    for result in results:
+        if not isinstance(result, dict):
+            continue
+        license_name = _clean_text(result.get("license"), 20).lower()
+        if license_name not in ("cc0", "pdm"):
+            continue
+        image_url = _safe_public_url(result.get("url"))
+        thumbnail = result.get("thumbnail")
+        if isinstance(thumbnail, str) and thumbnail.startswith("/"):
+            thumbnail = urljoin(OPENVERSE_IMAGES_URL, thumbnail)
+        preview_url = _safe_public_url(thumbnail, https_only=True)
+        if not preview_url:
+            preview_url = _safe_public_url(image_url, https_only=True)
+        if not image_url or not preview_url:
+            continue
+        source = _clean_text(result.get("source"), 100) or "Openverse"
+        return {
+            "query": query,
+            "image_url": image_url,
+            "preview_url": preview_url,
+            "title": _clean_text(result.get("title"), 300)
+            or f"Afbeelding via {source}",
+            "creator": _clean_text(result.get("creator"), 200),
+            "license": license_name.upper(),
+            "license_version": _clean_text(result.get("license_version"), 20),
+            "source": source,
+            "source_url": _safe_public_url(result.get("foreign_landing_url")),
+        }
+    return None
 
 
 def download_image(image_url, tool_id):
