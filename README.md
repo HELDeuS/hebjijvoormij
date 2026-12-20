@@ -94,6 +94,12 @@ meldingen en berichten.
   einddatum heen zijn.
 - Bij elke melding wordt (indien SMTP geconfigureerd) ook een
   e-mail gestuurd; mislukte verzending breekt de app nooit.
+- Bij goedkeuring van een nieuwe registratie of heractivatie van een
+  non-actief account krijgt de gebruiker alleen een e-mail.
+- Wanneer een andere gebruiker je aan een kring toevoegt, krijg je een
+  e-mail en een messenger-bericht van die gebruiker. Dit geldt ook voor
+  een andere kringbeheerder die bij het aanmaken van een kring wordt
+  aangewezen.
 
 ### Berichten
 - Responsieve 1-op-1-gesprekken met actieve kringgenoten (de beheerder

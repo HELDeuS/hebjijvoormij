@@ -241,12 +241,12 @@ NOTIFICATION_EMAIL_SUBJECTS = {
     "teruggekeerd": "Gereedschap teruggekeerd",
     "bericht": "Nieuw bericht",
     "herinnering": "Herinnering: gereedschap nog niet terug",
+    "account_geactiveerd": "Account geactiveerd",
+    "kring_toegevoegd": "Toegevoegd aan een kring",
 }
 
 
-def _notify(friend_id, type_, message, link=None, ref_id=None):
-    """Maakt een melding en verstuurt indien mogelijk een e-mail."""
-    create_notification(friend_id, type_, message, link, ref_id)
+def _send_email_notification(friend_id, type_, message):
     try:
         recipient = get_friend(friend_id)
         if recipient and recipient.get("email"):
@@ -254,6 +254,28 @@ def _notify(friend_id, type_, message, link=None, ref_id=None):
             send_email_async(recipient["email"], subject, message)
     except Exception as exc:
         app.logger.warning("E-mail bij melding faalde: %s", exc)
+
+
+def _notify(friend_id, type_, message, link=None, ref_id=None):
+    """Maakt een melding en verstuurt indien mogelijk een e-mail."""
+    create_notification(friend_id, type_, message, link, ref_id)
+    _send_email_notification(friend_id, type_, message)
+
+
+def _notify_account_activated(friend_id):
+    _send_email_notification(
+        friend_id,
+        "account_geactiveerd",
+        "Je account bij hebjijvoormij is geactiveerd. Je kunt nu inloggen.",
+    )
+
+
+def _notify_circle_member(actor_id, member_id, circle_name):
+    if actor_id == member_id:
+        return
+    message = f"Je bent toegevoegd aan de kring '{circle_name}'."
+    send_message(actor_id, member_id, message)
+    _send_email_notification(member_id, "kring_toegevoegd", message)
 
 
 def _nav_section():
@@ -589,6 +611,7 @@ def friend_approve(friend_id):
     friend = get_friend(friend_id)
     if friend and friend["status"] == "in_behandeling":
         approve_friend(friend_id)
+        _notify_account_activated(friend_id)
         flash(f"Account van {friend['name']} is goedgekeurd.", "success")
     return redirect(url_for("friends"))
 
@@ -614,6 +637,8 @@ def friend_status(friend_id):
         flash(f"Account van {friend['name']} is non-actief gezet.", "success")
     elif action == "activate":
         set_friend_status(friend_id, "actief")
+        if friend["status"] != "actief":
+            _notify_account_activated(friend_id)
         flash(f"Account van {friend['name']} is weer actief.", "success")
     return redirect(url_for("friends"))
 
@@ -1085,16 +1110,18 @@ def circles():
                 admin_id = chosen
         if not name:
             flash("Geef de kring een naam.", "error")
-        elif create_circle(name, admin_id) is None:
-            flash("Er bestaat al een kring met deze naam.", "error")
         else:
-            if admin_id == me["id"]:
+            circle_id = create_circle(name, admin_id)
+            if circle_id is None:
+                flash("Er bestaat al een kring met deze naam.", "error")
+            elif admin_id == me["id"]:
                 flash(
                     f"Kring '{name}' is aangemaakt; je bent automatisch "
                     "kringbeheerder.",
                     "success",
                 )
             else:
+                _notify_circle_member(me["id"], admin_id, name)
                 chosen_friend = get_friend(admin_id)
                 flash(
                     f"Kring '{name}' is aangemaakt; {chosen_friend['name']} "
@@ -1135,6 +1162,7 @@ def circle_members(circle_id):
         if not member:
             flash("Kies een vriend om toe te voegen.", "error")
         elif add_circle_member(circle_id, member_id):
+            _notify_circle_member(me["id"], member_id, circle["name"])
             flash(f"{member['name']} is toegevoegd aan de kring.", "success")
         else:
             flash(f"{member['name']} is al lid van deze kring.", "error")
